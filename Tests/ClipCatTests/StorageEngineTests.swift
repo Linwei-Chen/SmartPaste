@@ -545,6 +545,8 @@ func registerStorageEngineTests() {
         t.equal(settings.stringArray(.ignoredApps), [])
         t.equal(settings.bool(.confirmClearHistory), true)
         t.equal(settings.bool(.showQuickBar), false)
+        t.equal(settings.string(.popupInitialTab), "history")
+        t.equal(settings.string(.popupLastTab), "history")
 
         settings.set(.showMenuIcon, false)
         t.equal(settings.bool(.showMenuIcon), false)
@@ -604,7 +606,8 @@ func registerStorageEngineTests() {
         let hotkeyKeys: [SettingKey] = [.hotkeyPopup, .hotkeyPastePlain, .hotkeyFavorite, .hotkeyPreview,
             .hotkeyStack, .hotkeyStackAdd, .hotkeyStackPaste, .hotkeyStackKeyModeToggle, .hotkeyStackAfterCycle,
             .hotkeyCaptureText, .hotkeyCaptureTranslate, .hotkeyNewNote, .hotkeyDelete, .hotkeyPin,
-            .hotkeyCopyTranslate, .hotkeyOpenSettings]
+            .hotkeyCopyTranslate, .hotkeyOpenSettings, .hotkeyOpenFavorites, .hotkeyOpenNotes,
+            .hotkeyToggleQuickBar, .hotkeyToggleIgnore]
         for key in hotkeyKeys {
             let raw = settings.string(key)
             t.expect(raw.isEmpty || HotkeySpec.parse(raw) != nil, "Invalid default hotkey for \(key): \(raw)")

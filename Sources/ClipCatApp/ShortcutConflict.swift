@@ -61,6 +61,10 @@ enum ShortcutConflict {
         case .pin: return L("Pin popup", "固定弹窗")
         case .copyTranslate: return L("Copy and translate", "复制并翻译")
         case .openSettings: return L("Open Settings", "打开设置")
+        case .openFavorites: return L("Open Favorites", "打开收藏页")
+        case .openNotes: return L("Open Notes", "打开笔记页")
+        case .toggleQuickBar: return L("Toggle Quick Bar", "显示/隐藏悬浮球")
+        case .toggleIgnore: return L("Pause / resume capture", "暂停/恢复剪贴板记录")
         }
     }
 }

@@ -28,6 +28,7 @@ Everything is written in **pure Swift + AppKit with zero third-party dependencie
 
 - **Instant clipboard history** — remembers up to 200 items by default (configurable by count, age and disk usage), with deduplication, pinning, source-app metadata and **24 content types**.
 - **Search that keeps up with you** — Exact, Fuzzy, Regex and Mixed search with live highlighting and quick type filters.
+- **Opens where you expect** — the popup starts on History by default, or choose “Last used page” in Settings to resume the exact tab you left off (folders, Notes and Stack included, even after a restart).
 - **A preview panel that does real work** — syntax highlighting, character/word/line/token counts, **36 built-in transforms**, custom regex transforms, auto-apply rules, undo/redo, find & replace, image OCR, drag-out, edit-as-note and on-device translation.
 - **Favorites, folders, snippets & Markdown notes** — organize the things you reuse every day, with custom folder shortcuts, checklists, live Markdown styling, autosave and export.
 - **Stack: sequential paste, perfected** — collect many items and paste them one by one into any app, with list/grid views, drag & drop, saved stacks, after-paste actions and tab-separated table splitting.
@@ -80,7 +81,7 @@ Stack is a paste queue: copy several things, then paste them in order into any a
 
 Enable the optional **Quick Bar** in Settings → Appearance and a small floating pill appears at the top of your screen. Hover to expand quick actions (History, Favorites, Notes, New Note, Capture, Capture & Translate); drag to move it; right-click to hide for an hour, close it, or open Settings.
 
-The Settings hub has 13 dedicated sections covering general behavior, appearance, shortcuts, clipboard, notes, snippets, transforms, rules, privacy, storage, capture & translation, about and more. Every setting applies immediately.
+The Settings hub has 13 dedicated sections covering general behavior, appearance, shortcuts, clipboard, notes, snippets, transforms, rules, privacy, storage, capture & translation, about and more. Every setting applies immediately. In **Settings → Appearance → Default page when opening**, choose whether the popup always starts on History or remembers the last page you used.
 
 ## Privacy & security
 
@@ -95,7 +96,7 @@ The Settings hub has 13 dedicated sections covering general behavior, appearance
 
 ### Download the app
 
-1. Open [Releases](https://github.com/Linwei-Chen/SmartPaste/releases/latest) and download `SmartPaste-1.0.0-macOS.zip`.
+1. Open [Releases](https://github.com/Linwei-Chen/SmartPaste/releases/latest) and download `SmartPaste-1.1.0-macOS.zip`.
 2. Unzip it and move `SmartPaste.app` to `/Applications`.
 3. On first launch, if macOS warns that the app is from an unidentified developer (the open-source build is not notarized), right-click `SmartPaste.app` → **Open**, or run:
 
@@ -131,7 +132,7 @@ The Settings hub has 13 dedicated sections covering general behavior, appearance
 
 Inside the popup: type to search · ↑↓ move · Enter paste · ⇧Enter plain-text paste · 1–9 / ⌘1–9 paste nth item · Shift (with list focus) or right-click preview · Space preview · ⌘F search · ⌘⌫ delete · ⌥⌘C favorite · ⌥⌘P pin · ⌥⌘Space preview · ⌘, settings · Esc / X close · Tab / ⇧Tab jump 8 rows · ⌘←/→ switch tabs · ⇧←/→ change filter.
 
-All shortcuts are configurable in Settings.
+All global actions are configurable in **Settings → Shortcuts** — click a shortcut button, then press the new combination (Esc cancels, Delete clears). Changes take effect immediately and replace the old binding everywhere. Extra bindable actions include **Open Favorites**, **Open Notes**, **Toggle Quick Bar** and **Pause / resume capture**. Folder shortcuts are set by right-clicking a folder tab; custom transform shortcuts are configured under Transforms & Rules.
 
 ## Build from source
 

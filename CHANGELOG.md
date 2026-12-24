@@ -2,6 +2,13 @@
 
 All notable changes to **SmartPaste** are documented here. This project follows [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.1.0] — 2026-12-24
+
+### Added
+
+- **Shortcut customization expanded**: new bindable global actions for opening Favorites, opening Notes, toggling the Quick Bar and pausing/resuming clipboard capture; customized global shortcuts now replace the old hard-coded popup bindings everywhere instead of leaving stale shortcuts active; Settings → Shortcuts shows recording/clearing instructions.
+- **Popup opening page setting**: the popup now always opens on History by default; Settings → Appearance → “Default page when opening” can be set to “Last used page” to remember the last tab (History, Favorites, folders, Notes, Stack) both between popup opens and across app restarts.
+
 ## [1.0.0] — 2026-12-24
 
 The first public release of **SmartPaste** — a complete, native, local-first clipboard manager for macOS.
@@ -45,4 +52,5 @@ The first public release of **SmartPaste** — a complete, native, local-first c
 - Heavy frameworks (Vision, ScreenCaptureKit, SwiftUI/Translation) run in short-lived helper processes only when needed.
 - **84 automated tests**, reproducible build script, GitHub Actions CI, code-drawn app icon, MIT license and comprehensive documentation.
 
+[1.1.0]: https://github.com/Linwei-Chen/SmartPaste/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Linwei-Chen/SmartPaste/releases/tag/v1.0.0

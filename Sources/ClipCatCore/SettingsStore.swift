@@ -37,9 +37,15 @@ public enum SettingKey: String, CaseIterable, Sendable {
     case hotkeyPin
     case hotkeyCopyTranslate
     case hotkeyOpenSettings
+    case hotkeyOpenFavorites
+    case hotkeyOpenNotes
+    case hotkeyToggleQuickBar
+    case hotkeyToggleIgnore
 
     // Appearance
     case popupPosition
+    case popupInitialTab
+    case popupLastTab
     case theme
     case compactPadding
     case compactCorners
@@ -141,9 +147,15 @@ public enum SettingKey: String, CaseIterable, Sendable {
         case .hotkeyPin: return "35:2304"             // ⌥⌘P
         case .hotkeyCopyTranslate: return ""
         case .hotkeyOpenSettings: return ""
+        case .hotkeyOpenFavorites: return ""
+        case .hotkeyOpenNotes: return ""
+        case .hotkeyToggleQuickBar: return ""
+        case .hotkeyToggleIgnore: return ""
 
         // Appearance
         case .popupPosition: return "cursor"
+        case .popupInitialTab: return "history"
+        case .popupLastTab: return "history"
         case .theme: return "system"
         case .compactPadding: return false
         case .compactCorners: return false

@@ -280,6 +280,12 @@ final class SettingsWindowController: NSWindowController {
                            ("screenCenter", L("Center of screen", "屏幕中心")),
                            ("windowCenter", L("Center of screen (front window)", "屏幕中心（窗口）")),
                            ("lastPosition", L("Last position", "上次位置"))])
+        p.choice(L("Default page when opening", "打开弹窗时默认页面"),
+                 L("Always start on History, or remember the last tab you used (including folders, Notes and Stack).",
+                   "每次打开都回到历史，或记住上次停留的标签页（包括文件夹、笔记和 Stack）。"),
+                 key: .popupInitialTab,
+                 options: [("history", L("History", "历史")),
+                           ("last", L("Last used page", "上次打开的页面"))])
         p.choice(L("Theme", "主题"), nil, key: .theme,
                  options: [("system", L("Follow system", "跟随系统")), ("light", L("Light", "浅色")), ("dark", L("Dark", "深色"))])
         p.toggle(L("Show Quick Bar", "显示悬浮球"), L("Floating pill at the top of the screen that expands on hover (off by default; right-click it to close).", "屏幕顶部可悬停展开的悬浮快捷气泡（默认关闭；右键可关闭）。"), key: .showQuickBar)
@@ -311,6 +317,8 @@ final class SettingsWindowController: NSWindowController {
     private func buildShortcuts(_ p: SettingsPane) {
         p.heading(L("Shortcuts", "快捷键"))
         p.section(L("Global Hotkeys", "全局快捷键"))
+        p.note(L("Click a shortcut button, then press the new key combination. Esc cancels; Delete clears (disables). Changes take effect immediately.",
+                 "点击快捷键按钮后按下新的组合键；Esc 取消，Delete 清空（停用）。修改后立即生效。"))
         for (action, key) in HotkeyCenter.actionForKey {
             let oldRaw = settings.string(key)
             let recorder = ShortcutRecorderButton(spec: HotkeySpec.parse(oldRaw))

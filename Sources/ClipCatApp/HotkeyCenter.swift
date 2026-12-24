@@ -21,6 +21,10 @@ enum HotkeyAction: String, CaseIterable {
     case pin
     case copyTranslate
     case openSettings
+    case openFavorites
+    case openNotes
+    case toggleQuickBar
+    case toggleIgnore
 }
 
 protocol HotkeyCenterDelegate: AnyObject {
@@ -88,6 +92,10 @@ final class HotkeyCenter {
         (.pin, .hotkeyPin),
         (.copyTranslate, .hotkeyCopyTranslate),
         (.openSettings, .hotkeyOpenSettings),
+        (.openFavorites, .hotkeyOpenFavorites),
+        (.openNotes, .hotkeyOpenNotes),
+        (.toggleQuickBar, .hotkeyToggleQuickBar),
+        (.toggleIgnore, .hotkeyToggleIgnore),
     ]
 
     func reload(settings: SettingsStore) {

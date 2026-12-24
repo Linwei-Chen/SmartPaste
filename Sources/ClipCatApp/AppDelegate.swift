@@ -233,6 +233,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyCenterDelegate {
         case .pin: return L("Pin popup", "固定弹窗")
         case .copyTranslate: return L("Copy and translate", "复制并翻译")
         case .openSettings: return L("Open Settings", "打开设置")
+        case .openFavorites: return L("Open Favorites", "打开收藏页")
+        case .openNotes: return L("Open Notes", "打开笔记页")
+        case .toggleQuickBar: return L("Toggle Quick Bar", "显示/隐藏悬浮球")
+        case .toggleIgnore: return L("Pause / resume capture", "暂停/恢复剪贴板记录")
         }
     }
 
@@ -351,6 +355,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyCenterDelegate {
 
         case .openSettings:
             openSettingsWindow()
+            return true
+
+        case .openFavorites:
+            if let fav = try? model.storage.favoritesFolderID() {
+                popup.show(tab: .folder(fav))
+            }
+            return true
+
+        case .openNotes:
+            popup.show(tab: .notes)
+            return true
+
+        case .toggleQuickBar:
+            let enabled = !model.settings.bool(.showQuickBar)
+            model.settings.set(.showQuickBar, enabled)
+            NotificationCenter.default.post(name: .clipcatSettingsChanged, object: nil)
+            Toast.show(enabled ? L("Quick Bar enabled", "悬浮球已开启") : L("Quick Bar closed", "悬浮球已关闭"), duration: 1.6)
+            return true
+
+        case .toggleIgnore:
+            let current = model.settings.bool(.ignoreEvents)
+            model.settings.set(.ignoreEvents, !current)
+            model.notifyDataChanged()
+            NotificationCenter.default.post(name: .clipcatSettingsChanged, object: nil)
+            Toast.show(current ? L("Clipboard capture resumed", "已恢复记录剪贴板") : L("Clipboard capture paused", "已暂停记录剪贴板"), duration: 1.8)
             return true
         }
     }
@@ -665,7 +694,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyCenterDelegate {
     }
 
     func checkForUpdates() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
         let alert = NSAlert()
         alert.messageText = L("SmartPaste \(version)", "SmartPaste \(version)")
         alert.informativeText = L("You are running the latest version. SmartPaste has no built-in auto-updater — new releases are published on the project's source code page.",

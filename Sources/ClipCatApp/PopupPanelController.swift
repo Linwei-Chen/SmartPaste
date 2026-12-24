@@ -431,12 +431,7 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
     }
 
     @objc private func tabClicked(_ sender: NSButton) {
-        guard tabs.indices.contains(sender.tag) else { return }
-        currentTabIndex = sender.tag
-        filterGroup = .all
-        rebuildTabButtons()
-        rebuildFilterButtons()
-        reloadEntries()
+        selectTab(at: sender.tag)
     }
 
     @objc private func filterClicked(_ sender: NSButton) {
@@ -451,6 +446,39 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
 
     private var currentTab: Tab? {
         tabs.indices.contains(currentTabIndex) ? tabs[currentTabIndex] : nil
+    }
+
+    private func tabStorageKey(_ kind: Tab.Kind) -> String {
+        switch kind {
+        case .history: return "history"
+        case .folder(let id): return "folder:\(id)"
+        case .notes: return "notes"
+        case .stacks: return "stacks"
+        }
+    }
+
+    private func kindFromStorage(_ value: String) -> Tab.Kind? {
+        if value == "history" { return .history }
+        if value == "notes" { return .notes }
+        if value == "stacks" { return .stacks }
+        if value.hasPrefix("folder:"), let id = Int64(value.dropFirst(7)) { return .folder(id) }
+        return nil
+    }
+
+    private func rememberCurrentTab() {
+        guard let tab = currentTab else { return }
+        model.settings.set(.popupLastTab, tabStorageKey(tab.kind))
+    }
+
+    /// Selects a tab, refreshes its content and remembers it for the “last used page” option.
+    private func selectTab(at index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        currentTabIndex = index
+        filterGroup = .all
+        rebuildTabButtons()
+        rebuildFilterButtons()
+        reloadEntries()
+        rememberCurrentTab()
     }
 
     private func searchMode() -> SearchMode {
@@ -597,10 +625,22 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
     func show(tab tabKind: Tab.Kind? = nil, hold: Bool = false, activate: Bool = true) {
         ensurePanel()
         refreshTabs()
-        if let tabKind, let idx = tabs.firstIndex(where: { $0.kind == tabKind }) {
-            currentTabIndex = idx
-            rebuildTabButtons()
+        let requestedKind: Tab.Kind
+        if let tabKind {
+            requestedKind = tabKind
+        } else if model.settings.string(.popupInitialTab) == "last",
+                  let last = kindFromStorage(model.settings.string(.popupLastTab)) {
+            requestedKind = last
+        } else {
+            requestedKind = .history
         }
+        if let idx = tabs.firstIndex(where: { $0.kind == requestedKind }) {
+            currentTabIndex = idx
+        } else {
+            currentTabIndex = 0
+        }
+        rebuildTabButtons()
+        rememberCurrentTab()
         if !isShown {
             previousApp = NSWorkspace.shared.frontmostApplication
         }
@@ -829,6 +869,65 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         }
     }
 
+    private func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
+        var m: UInt32 = 0
+        if flags.contains(.command) { m |= HotkeySpec.cmd }
+        if flags.contains(.shift) { m |= HotkeySpec.shift }
+        if flags.contains(.option) { m |= HotkeySpec.option }
+        if flags.contains(.control) { m |= HotkeySpec.control }
+        return m
+    }
+
+    private func configuredAction(key: UInt16, mods: NSEvent.ModifierFlags) -> HotkeyAction? {
+        let spec = HotkeySpec(keyCode: UInt32(key), modifiers: carbonModifiers(from: mods))
+        for (action, actionSpec) in HotkeyCenter.loadSpecs(settings: model.settings) where actionSpec == spec {
+            return action
+        }
+        return nil
+    }
+
+    /// Handles actions that also make sense fallback-wise inside the popup when the global
+    /// event tap is unavailable, respecting the user's customized bindings.
+    private func handleLocalConfiguredAction(_ action: HotkeyAction) -> Bool {
+        switch action {
+        case .popup:
+            hide()
+            return true
+        case .favorite:
+            addSelectedToFavorites()
+            return true
+        case .preview:
+            togglePreviewForSelected()
+            return true
+        case .delete:
+            deleteSelected()
+            return true
+        case .pin:
+            pinCurrent()
+            return true
+        case .stackAdd:
+            sendSelectedToStack()
+            return true
+        case .openSettings:
+            hide()
+            DispatchQueue.main.async { [weak self] in self?.onOpenSettings?() }
+            return true
+        case .openFavorites:
+            if let fav = try? model.storage.favoritesFolderID(),
+               let idx = tabs.firstIndex(where: { $0.kind == .folder(fav) }) {
+                selectTab(at: idx)
+            }
+            return true
+        case .openNotes:
+            if let idx = tabs.firstIndex(where: { $0.kind == .notes }) {
+                selectTab(at: idx)
+            }
+            return true
+        default:
+            return false
+        }
+    }
+
     private func handleLocalKeyDown(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let key = event.keyCode
@@ -839,28 +938,22 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
             return false
         }
 
+        // Dynamic fallback: configured global hotkeys replace the old hard-coded defaults.
+        if let action = configuredAction(key: key, mods: mods), handleLocalConfiguredAction(action) {
+            return true
+        }
+
         if mods.contains(.command) {
             if mods == [.command] {
                 if let n = PopupPanelController.digit(for: key) { pasteNumber(n); return true }
                 switch key {
-                case 51: deleteSelected(); return true
                 case 123: switchTab(by: -1); return true
                 case 124: switchTab(by: 1); return true
                 case 3: focusSearch(); return true
-                case 43: // ⌘, — open Settings
+                case 43: // ⌘, — open Settings (local convenience; global binding can also be set)
                     hide()
                     DispatchQueue.main.async { [weak self] in self?.onOpenSettings?() }
                     return true
-                default: break
-                }
-            }
-            if mods == [.command, .option] {
-                switch key {
-                case 8: addSelectedToFavorites(); return true
-                case 35: pinCurrent(); return true
-                case 1: sendSelectedToStack(); return true
-                case 49: togglePreviewForSelected(); return true
-                case 3: focusSearch(); return true
                 default: break
                 }
             }
@@ -931,11 +1024,7 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         var idx = currentTabIndex + delta
         if idx < 0 { idx = tabs.count - 1 }
         if idx >= tabs.count { idx = 0 }
-        currentTabIndex = idx
-        filterGroup = .all
-        rebuildTabButtons()
-        rebuildFilterButtons()
-        reloadEntries()
+        selectTab(at: idx)
     }
 
     private func cycleFilter(by delta: Int) {
@@ -1561,10 +1650,7 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         model.notifyDataChanged()
         refreshTabs()
         if let idx = tabs.firstIndex(where: { $0.kind == .folder(folder.id) }) {
-            currentTabIndex = idx
-            rebuildTabButtons()
-            rebuildFilterButtons()
-            reloadEntries()
+            selectTab(at: idx)
         }
     }
 
@@ -1612,10 +1698,7 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         model.notifyDataChanged()
         refreshTabs()
         if let newIdx = tabs.firstIndex(where: { $0.kind == .folder(id) }) {
-            currentTabIndex = newIdx
-            rebuildTabButtons()
-            rebuildFilterButtons()
-            reloadEntries()
+            selectTab(at: newIdx)
         }
     }
 
@@ -1634,10 +1717,7 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         try? model.storage.deleteFolder(id: id)
         model.notifyDataChanged()
         refreshTabs()
-        currentTabIndex = 0
-        rebuildTabButtons()
-        rebuildFilterButtons()
-        reloadEntries()
+        selectTab(at: 0)
     }
 
     private func showNotesOrderMenu(from button: NSButton) {

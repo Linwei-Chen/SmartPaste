@@ -125,6 +125,7 @@ final class GuideWindowController: InfoWindowController {
 - Type to search. Use ↑/↓ to move, Enter to paste, ⇧Enter to paste as plain text, Shift or right-click to preview, Esc to close.
 - Press 1–9 to paste one of the first nine items directly.
 - Press Tab / ⇧Tab to jump down / up eight rows, ⌘← / ⌘→ to switch tabs, Shift← / Shift→ to cycle content filters.
+- By default the popup always opens History; in Settings → Appearance you can choose to remember the last used page (including folders, Notes and Stack) across restarts. Every global hotkey can be customized in Settings → Shortcuts.
 
 ## Favorites & Snippets
 - Press ⌥⌘C to save the selected item to Favorites. Snippets live in folders; right-click tabs to rename, delete or assign shortcuts.
@@ -162,6 +163,7 @@ final class GuideWindowController: InfoWindowController {
 - 直接输入即可搜索；↑/↓ 移动，Enter 粘贴，⇧Enter 纯文本粘贴，Shift 或右键预览，Esc 关闭。
 - 按 1–9 可直接粘贴前九项。
 - Tab / ⇧Tab 向下 / 向上跳 8 行，⌘← / ⌘→ 切换标签，Shift← / Shift→ 切换内容筛选。
+- 默认每次打开都会回到历史页；可在 设置 → 外观 中改为记住上次打开的页面（包括文件夹、笔记和 Stack，重启后仍保留）。所有全局快捷键都可以在 设置 → 快捷键 中自定义。
 
 ## 收藏与片段
 - 按 ⌥⌘C 把选中条目加入收藏。片段保存在文件夹中；右键标签可重命名、删除或设置快捷键。
