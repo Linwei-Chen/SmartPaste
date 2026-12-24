@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
-[简体中文](README.zh-CN.md) · [Features](docs/features.md) · [Architecture](docs/architecture.md) · [Performance](docs/performance.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.zh-CN.md) · [Windows version](Windows/README.md) · [Features](docs/features.md) · [Architecture](docs/architecture.md) · [Performance](docs/performance.md) · [Changelog](CHANGELOG.md)
 
 ---
 
@@ -93,6 +93,8 @@ The Settings hub has 13 dedicated sections covering general behavior, appearance
 - **No unnecessary AI** — SmartPaste focuses on deterministic, local, transparent tools. OCR and translation use Apple's on-device frameworks, not remote services.
 
 ## Install
+
+**Windows 10/11** users can [build and run the native Windows version](Windows/README.md). Its default shortcut is **Ctrl+Alt+V**.
 
 ### Download the app
 

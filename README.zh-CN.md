@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 协议">
 </p>
 
-[English](README.md) · [功能详解](docs/features.md) · [架构说明](docs/architecture.md) · [性能实测](docs/performance.md) · [更新日志](CHANGELOG.md)
+[English](README.md) · [Windows 版](Windows/README.md) · [功能详解](docs/features.md) · [架构说明](docs/architecture.md) · [性能实测](docs/performance.md) · [更新日志](CHANGELOG.md)
 
 ---
 

@@ -24,3 +24,16 @@ jobs:
         run: swift run ClipCatTests
       - name: Bundle app
         run: ./scripts/build-app.sh
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test SmartPaste for Windows
+        shell: powershell
+        run: .\Windows\build.ps1 -Test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartPaste-Windows
+          path: dist/SmartPaste-Windows/
+          if-no-files-found: error
