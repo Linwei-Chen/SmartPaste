@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: swift --version
+      - name: Build
+        run: swift build
+      - name: Release build (warnings as errors)
+        run: |
+          swift build -c release --product SmartPaste -Xswiftc -warnings-as-errors
+          swift build -c release --product ClipCatOCRTool -Xswiftc -warnings-as-errors
+          swift build -c release --product ClipCatTranslateTool -Xswiftc -warnings-as-errors
+      - name: Test
+        run: swift run ClipCatTests
+      - name: Bundle app
+        run: ./scripts/build-app.sh

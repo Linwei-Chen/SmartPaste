@@ -1,0 +1,15 @@
+# Build artifacts
+.build/
+dist/
+DerivedData/
+*.xcuserstate
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# Local scratch
+*.log
+
+# Generated icon (scripts/make-icon.swift regenerates it)
+Resources/AppIcon.icns
