@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+
+namespace SmartPaste
+{
+    public sealed class Preferences
+    {
+        public int Limit = 200, Days, Megabytes = 256, Theme, Language, Search, Position, Scale = 100;
+        public bool Deduplicate = true, SaveText = true, SaveImages = true, SaveFiles = true;
+        public bool PrivateWindows = true, Paused, QuickBar, Compact, OnlyListed, SkipCards, FixOcr;
+        public string Apps = "", IgnorePattern = "", OcrLanguage = "", LastFolder = "";
+        public int LastTab;
+        public bool RememberPage;
+        public int OpeningTab { get { return RememberPage && LastTab >= 0 && LastTab <= 3 ? LastTab : 0; } }
+        public string[] Hotkeys = new[] { "Ctrl+Alt+V", "Ctrl+Alt+Shift+V", "Ctrl+Alt+S",
+            "Ctrl+Alt+Shift+S", "Ctrl+Alt+N", "Ctrl+Alt+2", "", "", "", "", "" };
+        public List<Rule> Rules = new List<Rule>();
+    }
+
+    public sealed class Clip
+    {
+        public string Text = "", Source = "", Url = "", Kind = "Text", Folder = "";
+        public string Original, Png, Html, Rtf;
+        public string[] Files;
+        public bool Pinned;
+        public long Bytes;
+        public DateTime Time = DateTime.UtcNow;
+
+        public Clip Copy()
+        {
+            return (Clip)MemberwiseClone();
+        }
+
+        public static Clip FromText(string text, string source)
+        {
+            return new Clip { Text = text, Source = source, Kind = Classifier.Classify(text) };
+        }
+
+        public bool Same(Clip item)
+        {
+            if (Files != null || item.Files != null)
+                return Files != null && item.Files != null && Files.SequenceEqual(item.Files, StringComparer.OrdinalIgnoreCase);
+            if (Png != null || item.Png != null) return Png == item.Png;
+            return Text == item.Text && Kind == item.Kind;
+        }
+
+        public string Title()
+        {
+            if (Files != null) return string.Join(", ", Files.Select(p => p.Substring(p.LastIndexOf('\\') + 1)));
+            string title = Regex.Replace(Text.Substring(0, Math.Min(300, Text.Length)), @"\s+", " ").Trim();
+            if (title.Length == 0) return Png != null ? L.T("Clipboard image", "剪贴板图片") : L.T("Blank", "空白");
+            return title;
+        }
+
+        public IEnumerable<string> Blobs()
+        {
+            if (Png != null) yield return Png;
+            if (Html != null) yield return Html;
+            if (Rtf != null) yield return Rtf;
+        }
+    }
+
+    public sealed class PasteStack
+    {
+        public string Name = "", Suffix = "";
+        public int Cursor, After;
+        public List<Clip> Items = new List<Clip>();
+
+        public Clip Next { get { return Cursor >= 0 && Cursor < Items.Count ? Items[Cursor] : null; } }
+        public void Remove(int i)
+        {
+            if (i < 0 || i >= Items.Count) return;
+            Items.RemoveAt(i);
+            if (i < Cursor) Cursor--;
+        }
+
+        public void Move(int from, int to)
+        {
+            if (from < 0 || to < 0 || from >= Items.Count || to >= Items.Count) return;
+            Clip c = Items[from];
+            Items.RemoveAt(from);
+            Items.Insert(to, c);
+            if (Cursor == from) Cursor = to;
+            else if (from < Cursor && to >= Cursor) Cursor--;
+            else if (from > Cursor && to <= Cursor) Cursor++;
+        }
+
+        public PasteStack Snapshot(string name)
+        {
+            return new PasteStack { Items = Items.Select(c => c.Copy()).ToList(), Name = name, After = After, Suffix = Suffix };
+        }
+    }
+
+    public sealed class Library
+    {
+        public int Version = 1;
+        public Preferences Settings = new Preferences();
+        public List<Clip> History = new List<Clip>(), Favorites = new List<Clip>(), Notes = new List<Clip>();
+        public List<string> Folders = new List<string>();
+        public PasteStack Stack = new PasteStack();
+        public List<PasteStack> Saved = new List<PasteStack>();
+
+        public void Add(Clip item, bool collect)
+        {
+            if (Settings.Deduplicate)
+            {
+                var old = History.FirstOrDefault(c => c.Same(item));
+                if (old != null)
+                {
+                    item.Pinned = old.Pinned;
+                    if (item.Png != null && item.Text.Length == 0) item.Text = old.Text;
+                    History.Remove(old);
+                }
+            }
+            History.Insert(0, item);
+            if (collect) Stack.Items.Add(item.Copy());
+        }
+
+        public void Trim(DateTime now)
+        {
+            long remaining = Settings.Megabytes * 1048576L;
+            int count = Settings.Limit;
+            DateTime cutoff = Settings.Days > 0 ? now.AddDays(-Settings.Days) : DateTime.MinValue;
+            // Pinned entries survive every limit. Newest unpinned entries get first use of the budget.
+            foreach (var item in History.Where(c => c.Pinned))
+            {
+                count--;
+                remaining -= Cost(item);
+            }
+            History.RemoveAll(c => {
+                if (c.Pinned) return false;
+                long cost = Cost(c);
+                if (count <= 0 || c.Time < cutoff || (Settings.Megabytes > 0 && cost > remaining)) return true;
+                remaining -= cost;
+                count--;
+                return false;
+            });
+        }
+
+        static long Cost(Clip item)
+        {
+            return item.Bytes + Encoding.UTF8.GetByteCount(item.Text) +
+                (item.Original == null ? 0 : Encoding.UTF8.GetByteCount(item.Original));
+        }
+
+        public IEnumerable<Clip> All()
+        {
+            return History.Concat(Favorites).Concat(Notes).Concat(Stack.Items).Concat(Saved.SelectMany(s => s.Items));
+        }
+    }
+
+    // A single, atomically replaced index. Large binary formats are encrypted separately,
+    // so adding a two-word clip never requires rewriting all the screenshots.
+    internal sealed class Store
+    {
+        readonly string directory, index;
+        readonly DataContractSerializer serializer = new DataContractSerializer(typeof(Library),
+            null, int.MaxValue, false, false, null);
+        public Store(string directory)
+        {
+            this.directory = directory;
+            Directory.CreateDirectory(directory);
+            index = Path.Combine(directory, "library.dat");
+        }
+
+        public Library Load()
+        {
+            if (!File.Exists(index)) return new Library();
+            using (var bytes = new MemoryStream(Read(index)))
+            using (var zip = new DeflateStream(bytes, CompressionMode.Decompress))
+            using (var reader = XmlDictionaryReader.CreateBinaryReader(zip, XmlDictionaryReaderQuotas.Max))
+            {
+                var data = (Library)serializer.ReadObject(reader);
+                if (data.Version != 1) throw new InvalidDataException("Unsupported library version");
+                data.Trim(DateTime.UtcNow);
+                return data;
+            }
+        }
+
+        public void Save(Library data)
+        {
+            data.Trim(DateTime.UtcNow);
+            using (var bytes = new MemoryStream())
+            {
+                using (var zip = new DeflateStream(bytes, CompressionLevel.Fastest, true))
+                using (var writer = XmlDictionaryWriter.CreateBinaryWriter(zip))
+                    serializer.WriteObject(writer, data);
+                Write(index, bytes.ToArray());
+            }
+            // Only collect after a successful commit. A saved stack may outlive its source clips.
+            var live = new HashSet<string>(data.All().SelectMany(c => c.Blobs()), StringComparer.Ordinal);
+            foreach (var path in Directory.EnumerateFiles(directory, "*.blob"))
+            {
+                var key = Path.GetFileNameWithoutExtension(path);
+                if (Valid(key) && !live.Contains(key)) File.Delete(path);
+            }
+        }
+
+        public string Put(byte[] bytes)
+        {
+            if (bytes == null) return null;
+            string key;
+            using (var sha = SHA256.Create()) key = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+            string path = Path.Combine(directory, key + ".blob");
+            if (!File.Exists(path)) Write(path, bytes);
+            return key;
+        }
+
+        static bool Valid(string key) { return key != null && Regex.IsMatch(key, @"\A[A-F0-9]{64}\z"); }
+        public byte[] Get(string key)
+        {
+            if (key == null) return null;
+            if (!Valid(key)) throw new InvalidDataException();
+            return Read(Path.Combine(directory, key + ".blob"));
+        }
+
+        static byte[] Read(string path)
+        {
+            return ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser);
+        }
+
+        static void Write(string path, byte[] bytes)
+        {
+            string temp = path + ".new";
+            File.WriteAllBytes(temp, ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser));
+            if (File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+        }
+    }
+
+    internal static class L
+    {
+        public static bool Chinese = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
+        public static string T(string en, string zh) { return Chinese ? zh : en; }
+        public static void Set(int language)
+        {
+            Chinese = language == 2 || (language == 0 && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh");
+        }
+
+        public static readonly string[] Kinds = { "Text", "Rich text", "Markdown", "Code", "Command", "JSON", "HTML",
+            "CSS", "Number", "Card", "Phone", "Password", "Image", "Document", "Spreadsheet", "Link", "Email", "Color",
+            "Video", "Music", "File", "Folder", "Figma", "Encoded" };
+        static readonly string[] ZhKinds = { "文本", "富文本", "Markdown", "代码", "命令", "JSON", "HTML",
+            "CSS", "数字", "银行卡", "电话", "密码", "图片", "文档", "表格", "链接", "邮箱", "颜色",
+            "视频", "音乐", "文件", "文件夹", "Figma", "编码" };
+        public static string Kind(string kind)
+        {
+            int i = Array.IndexOf(Kinds, kind);
+            return Chinese && i >= 0 ? ZhKinds[i] : kind;
+        }
+    }
+}
