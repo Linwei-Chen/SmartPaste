@@ -19,7 +19,7 @@ namespace SmartPaste
         readonly ComboBox mode, filter;
         readonly TextBlock empty, status, placeholder;
         readonly Button[] tabs = new Button[4];
-        readonly Button sticky, paste;
+        readonly Button sticky, paste, preview, copy;
         readonly DockPanel extra;
         int tab;
         string folder = "";
@@ -42,7 +42,7 @@ namespace SmartPaste
             Add(header, new Image { Source = Logo, Height = 24, Margin = new Thickness(2, 0, 9, 0) }, Dock.Left);
             sticky = Button(T("Keep open", "固定窗口") + "  Ctrl+P", ToggleSticky, false, "\uE718");
             Add(header, Row(Button(T("Capture text", "屏幕取字"), () => app.Command(5), false, "\uE722"),
-                sticky, Button(T("Settings", "设置") + "  Ctrl+,", Settings, false, "\uE713"),
+                sticky, Button(T("Settings", "设置") + "  Ctrl+,", app.ShowSettings, false, "\uE713"),
                 Button(T("Hide", "隐藏") + "  Esc", Hide, false, "\uE8BB")), Dock.Right);
             Add(header, Label("SmartPaste", true)).FontSize = 17;
             var nav = Add(body, Row());
@@ -73,8 +73,9 @@ namespace SmartPaste
             extra = Add(body, new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 6) });
             var actions = Add(body, new DockPanel { Margin = new Thickness(0, 8, 0, 0) }, Dock.Bottom);
             paste = Button(T("Paste  ↵", "粘贴  ↵"), () => Use(Selected, false), true);
-            Add(actions, Row(Button(T("More", "更多"), Menu, false, "\uE712"),
-                Button(T("Preview", "预览"), () => Edit(Selected)), Button(T("Copy", "复制"), () => Copy()), paste), Dock.Right);
+            preview = Button(T("Preview", "预览"), () => Edit(Selected));
+            copy = Button(T("Copy", "复制"), Copy);
+            Add(actions, Row(Button(T("More", "更多"), Menu, false, "\uE712"), preview, copy, paste), Dock.Right);
             status = Add(actions, Label("", false, true)); status.FontSize = 12;
             var center = Add(body, new Grid());
             list = Add(center, new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0),
@@ -106,8 +107,7 @@ namespace SmartPaste
                 Show();
             }
             Activate();
-            Switch(index == 4 ? Pref.OpeningTab : index);
-            if (index == 4) Settings();
+            Switch(index);
         }
 
         void ToggleSticky()
@@ -115,18 +115,6 @@ namespace SmartPaste
             Sticky = !Sticky;
             sticky.Background = Sticky ? Pale : Paper;
             sticky.Foreground = Sticky ? Accent : Ink;
-        }
-
-        void Settings()
-        {
-            var settings = new Options(app, this);
-            if (settings.ShowDialog() == true)
-            {
-                Close();
-                app.Configure();
-                app.Open(Pref.OpeningTab);
-                return;
-            }
         }
 
         void Switch(int index)
@@ -224,19 +212,19 @@ namespace SmartPaste
             var tile = Add(grid, new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(7), Background = Pale,
                 Margin = new Thickness(0, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center }, Dock.Left);
             string[] glyphs = { "", "\uE8A5", "\uEB9F", "\uE71B", "\uE715", "\uE790", "\uE8B7", "\uE943", "\uE8EF" };
-            var glyph = Glyph(glyphs[Classifier.Group(c)], 16); glyph.Foreground = Accent; tile.Child = glyph;
-            if (c.Kind == "Color" && c.Files == null)
+            var glyph = Glyph(c.IsMasked ? "\uE72E" : glyphs[Classifier.Group(c)], 16); glyph.Foreground = Accent; tile.Child = glyph;
+            if (!c.IsMasked && c.Kind == "Color" && c.Files == null)
             {
                 string hex = c.Text.Trim();
                 if (hex.Length == 9) hex = hex.Substring(0, 7);
                 tile.Background = Brush(hex); tile.Child = null;
             }
-            if (c.Png != null)
+            if (!c.IsMasked && c.Png != null)
             {
                 try { tile.Child = new Image { Source = Board.Decode(app.Store.Get(c.Png), 72), Stretch = Stretch.Uniform }; }
                 catch (Exception) { /* Leave the image glyph for unavailable thumbnails. */ }
             }
-            bool star = tab != 1 && Data.Favorites.Any(f => f.Same(c));
+            bool star = !c.IsMasked && tab != 1 && Data.Favorites.Any(f => f.Same(c));
             string time = c.Time.ToLocalTime().ToString(c.Time.ToLocalTime().Date == DateTime.Today ? "HH:mm" : "MMM d");
             if (tab == 3) time = c == Data.Stack.Next ? T("Next", "下一项") : (Data.Stack.Items.IndexOf(c) + 1).ToString();
             var right = Add(grid, Label((c.Pinned && tab == 0 ? "●  " : "") + (star ? "★  " : "") + time, false, true), Dock.Right);
@@ -262,7 +250,7 @@ namespace SmartPaste
             }
             if (!Pref.Compact)
             {
-                var info = Add(body, Label(string.Join("   ·   ", new[] { L.Kind(c.Kind), c.Source, c.Folder }.Where(x => x != "")), false, true));
+                var info = Add(body, Label(c.IsMasked ? T("Protected", "已掩码") : string.Join("   ·   ", new[] { L.Kind(c.Kind), c.Source, c.Folder }.Where(x => x != "")), false, true));
                 info.FontSize = 12;
             }
             var card = new Border { Background = Paper, Child = grid, CornerRadius = new CornerRadius(7), Padding = new Thickness(1) };
@@ -273,7 +261,13 @@ namespace SmartPaste
 
         void UpdateStatus()
         {
-            paste.IsEnabled = Selected != null;
+            paste.IsEnabled = Selected != null && (tab != 3 || !Selected.IsMasked);
+            preview.IsEnabled = copy.IsEnabled = Selected != null && !Selected.IsMasked;
+            if (Selected != null && Selected.IsMasked)
+            {
+                status.Text = T("Protected · Preview and copy disabled", "已掩码 · 已禁用预览和复制");
+                return;
+            }
             status.Text = (Pref.Paused ? T("Paused", "已暂停") : tab == 3 ? (Data.Stack.Items.Count - Data.Stack.Cursor) + T(" left", " 项剩余") :
                 list.Items.Count + T(" items", " 项")) + "     ↑↓   " + T("Select    Space   Preview", "选择    空格   预览");
         }
@@ -283,18 +277,18 @@ namespace SmartPaste
         {
             if (c != null) app.Paste(c, plain, tab == 3);
         }
-        void Copy() { if (Selected != null) app.Paste(Selected, false, false, true); }
+        void Copy() { if (Selected != null && !Selected.IsMasked) app.Paste(Selected, false, false, true); }
 
         internal void Edit(Clip c)
         {
-            if (Modal || (c == null && tab != 1 && tab != 2)) return;
-            new Editor(app, this, c, tab, folder).ShowDialog();
+            if (Modal || (c != null && c.IsMasked) || (c == null && tab != 1 && tab != 2)) return;
+            new Editor(app, this, c, tab, tab == 1 ? folder : "").ShowDialog();
             Refresh();
         }
 
         void Favorite(Clip c, string name)
         {
-            if (c == null) return;
+            if (c == null || c.IsMasked) return;
             var old = Data.Favorites.FirstOrDefault(f => f.Same(c));
             if (old != null && old.Folder == name) RemoveSaved(old);
             else if (old != null) old.Folder = name;
@@ -357,12 +351,22 @@ namespace SmartPaste
             };
             add(T("Paste plain text     Shift+Enter", "粘贴纯文本     Shift+Enter"), () => Use(c, true));
             if (tab == 0) add(c.Pinned ? T("Unpin", "取消置顶") : T("Pin to top", "置顶"), () => { c.Pinned = !c.Pinned; app.Changed(); });
+            if (c.IsMasked)
+            {
+                add(T("Delete     Ctrl+Del", "删除     Ctrl+Del"), () => Remove(c));
+                list.ContextMenu = menu; menu.IsOpen = true;
+                return;
+            }
+            if (tab == 0) add(T("Mask permanently", "永久掩码"), () => {
+                if (Confirm(T("Hide this content and matching saved copies permanently?", "永久隐藏此内容及已保存的相同副本？")))
+                { Data.Mask(c); app.Changed(); }
+            });
             var saved = Data.Favorites.FirstOrDefault(f => f.Same(c));
             add(saved == null ? T("Favorite     Ctrl+D", "收藏     Ctrl+D") : T("Unfavorite     Ctrl+D", "取消收藏     Ctrl+D"),
                 () => Favorite(c, saved == null ? "" : saved.Folder));
             foreach (var name in Data.Folders.Where(f => saved == null || saved.Folder != f))
                 add(T("Save in  ·  ", "保存到  ·  ") + name, () => Favorite(c, name));
-            if (tab != 3) add(T("Add to Stack     Ctrl+S", "加入堆栈     Ctrl+S"), () => { Data.Stack.Items.Add(c.Copy()); app.Changed(); });
+            if (tab != 3) add(T("Add to Stack     Ctrl+S", "加入堆栈     Ctrl+S"), () => { Data.Enqueue(c); app.Changed(); });
             else
             {
                 int i = Data.Stack.Items.IndexOf(c);
@@ -376,6 +380,13 @@ namespace SmartPaste
 
         void KeyPress(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                e.Handled = true;
+                Switch(2);
+                Edit(null);
+                return;
+            }
             if (mode.IsDropDownOpen || filter.IsDropDownOpen || e.OriginalSource is ComboBox ||
                 (e.OriginalSource is Button && (e.Key == Key.Enter || e.Key == Key.Space))) return;
             bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
@@ -386,15 +397,14 @@ namespace SmartPaste
             else if (e.Key == Key.Space && (search.Text.Length == 0 || !search.IsKeyboardFocused || ctrl)) Edit(Selected);
             else if (ctrl && e.Key == Key.P) ToggleSticky();
             else if (ctrl && e.Key == Key.F) { search.Focus(); search.SelectAll(); }
-            else if (ctrl && e.Key == Key.OemComma) Settings();
-            else if (ctrl && e.Key == Key.N) { if (tab != 1) Switch(2); Edit(null); }
+            else if (ctrl && e.Key == Key.OemComma) app.ShowSettings();
             else if (ctrl && e.Key == Key.Delete) Remove(Selected);
-            else if (ctrl && e.Key == Key.D && Selected != null)
+            else if (ctrl && e.Key == Key.D && Selected != null && !Selected.IsMasked)
             {
                 var saved = Data.Favorites.FirstOrDefault(f => f.Same(Selected));
                 Favorite(Selected, saved == null ? "" : saved.Folder);
             }
-            else if (ctrl && e.Key == Key.S && Selected != null) { Data.Stack.Items.Add(Selected.Copy()); app.Changed(); }
+            else if (ctrl && e.Key == Key.S && Selected != null) { Data.Enqueue(Selected); app.Changed(); }
             else if (ctrl && e.Key == Key.C && search.SelectionLength == 0) Copy();
             else if (ctrl && (e.Key == Key.Left || e.Key == Key.Right)) Switch((tab + (e.Key == Key.Left ? 3 : 1)) % 4);
             else if (ctrl && e.Key >= Key.D1 && e.Key <= Key.D9 && e.Key - Key.D1 < list.Items.Count)

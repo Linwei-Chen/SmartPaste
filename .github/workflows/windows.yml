@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+name: Windows
+
+on:
+  push:
+    paths: ['Windows/**', '.github/workflows/windows.yml', 'docs/icon.png', 'LICENSE']
+  pull_request:
+    paths: ['Windows/**', '.github/workflows/windows.yml', 'docs/icon.png', 'LICENSE']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test Windows clipboard and OCR
+        shell: powershell
+        run: .\Windows\build.ps1 -Test -NativeTest -OcrTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartPaste-Windows
+          path: dist/SmartPaste-Windows/
+          if-no-files-found: error

@@ -6,7 +6,7 @@ using System.Text;
 
 namespace SmartPaste
 {
-    internal static class Tests
+    internal static partial class Tests
     {
         static int checks;
         static void Equal<T>(T expected, T actual, string name)
@@ -17,11 +17,24 @@ namespace SmartPaste
         }
 
         [STAThread]
-        public static void Main()
+        public static int Main(string[] args)
+        {
+            try
+            {
+                Run(args);
+                return 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+
+        static void Run(string[] args)
         {
             SearchAndClassification();
             TextTools();
             QueueAndStorage();
+            PrivacyAndRecovery();
+            if (args.Contains("--native")) NativeClipboard();
+            if (args.Contains("--ocr")) ImageOcr();
             Console.WriteLine("Passed {0} checks.", checks);
         }
 
@@ -97,6 +110,87 @@ namespace SmartPaste
             Equal(true, r.Matches(Clip.FromText("item hello", "editor")), "Matching rule");
             Equal(false, r.Matches(Clip.FromText("item hello", "other")), "Rule app filter");
             Equal("HELLO", r.Apply("item hello"), "Rule chain");
+        }
+
+        static void PrivacyAndRecovery()
+        {
+            const string number = "4111 1111 1111 1111";
+            var card = Clip.FromText(number, "Bank");
+            var secret = Clip.FromText("password: hello-world", "App");
+            Equal("Password", secret.Kind, "Password label");
+            Equal("Password", Classifier.Classify("密码：示例"), "Chinese password label");
+            Equal("Text", Classifier.Classify("Password reset instructions"), "Password prose");
+            Equal(true, card.Masked && secret.Masked, "Persist protection");
+            Equal(false, card.Title().Contains("41"), "Masked title");
+            Equal(false, new Rule { Auto = true }.Matches(card), "Do not transform masked content");
+            for (int i = 0; i < 4; i++)
+            {
+                Equal(false, new Query("4111", i).Matches(card), "Card excluded from search");
+                Equal(false, new Query("hello", i).Matches(secret), "Secret excluded from search");
+            }
+            var data = new Library();
+            data.Settings.SkipCards = true;
+            data.Add(card, true);
+            Equal(0, data.History.Count, "Opt out of cards");
+            data.Settings.SkipCards = false;
+            data.Add(card, true);
+            data.Add(secret, true);
+            data.Enqueue(card);
+            Equal(0, data.Stack.Items.Count, "No protected entries in Stack");
+            var manual = Clip.FromText("manual test", "App");
+            data.Add(manual, true);
+            data.Favorites.Add(manual.Copy());
+            data.Saved.Add(data.Stack.Snapshot("saved"));
+            data.Mask(manual);
+            data.Add(Clip.FromText("manual test", "Another app"), true);
+            Equal(true, data.All().All(c => c.IsMasked), "Mask follows duplicates and snapshots");
+            Equal(1, data.Stack.Items.Count, "Do not collect manually masked duplicate");
+
+            string temp = Path.Combine(Path.GetTempPath(), "SmartPaste-tests-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(temp, "library.dat"), backup = Path.Combine(temp, "library.bak");
+            try
+            {
+                var store = new Store(temp);
+                var legacy = new Clip { Text = "legacy", Original = number };
+                data.History.Add(legacy);
+                store.Save(data);
+                var loaded = store.Load();
+                Equal(true, loaded.All().All(c => c.IsMasked), "Masked on disk and old originals protected");
+                Equal(true, loaded.History.Any(c => c.Text == number), "Card available for explicit paste");
+                Equal(false, store.Recovered, "Healthy startup");
+
+                var blob = store.Put(Encoding.UTF8.GetBytes("test payload"));
+                loaded.History.Add(new Clip { Png = blob, Kind = "Image" });
+                loaded.History.RemoveAll(c => c.Text == number);
+                store.Save(loaded);
+                File.WriteAllText(path, "broken index");
+                var recovered = store.Load();
+                Equal(true, store.Recovered && !store.Rebuilt, "Restore encrypted backup");
+                Equal(false, recovered.History.Any(c => c.Text == number), "Do not resurrect deleted history");
+                Equal(true, recovered.History.Any(c => c.Png == blob), "Restore blob reference");
+                Equal("test payload", Encoding.UTF8.GetString(store.Get(blob)), "Backup retains blob bytes");
+                Equal("broken index", File.ReadAllText(Directory.GetFiles(temp, "library.dat", SearchOption.AllDirectories).Single(f => f != path)), "Isolate original bytes");
+                store.Load();
+                Equal(false, store.Recovered, "Recovered index is healthy on restart");
+                File.Delete(path);
+                Equal(recovered.History.Count, store.Load().History.Count, "Missing primary");
+
+                File.WriteAllBytes(path, new byte[0]);
+                File.WriteAllBytes(backup, new byte[] { 0, 1, 2, 3 });
+                var fresh = store.Load();
+                Equal(true, store.Recovered && store.Rebuilt, "Recover two unreadable indexes");
+                Equal(true, fresh.Settings.Paused, "Do not capture before reviewing lost exclusions");
+                Equal(0, fresh.History.Count, "Rebuild empty library");
+                store.Save(fresh);
+                Equal(1, Directory.GetFiles(temp, "*.blob", SearchOption.AllDirectories).Length, "Keep orphaned blobs in quarantine");
+                Equal(true, store.Load().Settings.Paused, "Rebuilt index survives restart");
+                fresh.Version++;
+                store.Save(fresh);
+                bool unsupported = false;
+                try { store.Load(); } catch (NotSupportedException) { unsupported = true; }
+                Equal(true, unsupported && File.Exists(path), "Do not overwrite newer formats");
+            }
+            finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
         }
 
         static void QueueAndStorage()

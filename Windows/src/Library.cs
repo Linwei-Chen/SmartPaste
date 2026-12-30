@@ -32,9 +32,33 @@ namespace SmartPaste
         public string Text = "", Source = "", Url = "", Kind = "Text", Folder = "";
         public string Original, Png, Html, Rtf;
         public string[] Files;
-        public bool Pinned;
+        public bool Pinned, Masked;
+        public bool IsMasked { get { return Masked || Kind == "Card" || Kind == "Password"; } }
         public long Bytes;
         public DateTime Time = DateTime.UtcNow;
+
+        public void Mask()
+        {
+            Masked = true;
+            Html = Rtf = null;
+            Url = "";
+            if (Png == null) Bytes = 0;
+        }
+
+        // Also protect entries written by older builds, including originals of auto rules.
+        [OnDeserialized]
+        void RestoreMask(StreamingContext context)
+        {
+            if (Text == null || Kind == null || Source == null) throw new SerializationException();
+            if (IsMasked || Classifier.PasswordManager(Source) || Classifier.SensitiveKind(Text) != null ||
+                Classifier.SensitiveKind(Original) != null) Mask();
+        }
+
+        public bool Excluded(string ignorePattern, bool skipCards)
+        {
+            return (skipCards && Kind == "Card") || (ignorePattern != "" &&
+                Regex.IsMatch(Text, ignorePattern, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100)));
+        }
 
         public Clip Copy()
         {
@@ -43,7 +67,9 @@ namespace SmartPaste
 
         public static Clip FromText(string text, string source)
         {
-            return new Clip { Text = text, Source = source, Kind = Classifier.Classify(text) };
+            var c = new Clip { Text = text, Source = source, Kind = Classifier.Classify(text) };
+            if (c.IsMasked || Classifier.PasswordManager(source)) c.Mask();
+            return c;
         }
 
         public bool Same(Clip item)
@@ -51,11 +77,12 @@ namespace SmartPaste
             if (Files != null || item.Files != null)
                 return Files != null && item.Files != null && Files.SequenceEqual(item.Files, StringComparer.OrdinalIgnoreCase);
             if (Png != null || item.Png != null) return Png == item.Png;
-            return Text == item.Text && Kind == item.Kind;
+            return Text == item.Text && (Kind == item.Kind || IsMasked || item.IsMasked);
         }
 
         public string Title()
         {
+            if (IsMasked) return "••••••••";
             if (Files != null) return string.Join(", ", Files.Select(p => p.Substring(p.LastIndexOf('\\') + 1)));
             string title = Regex.Replace(Text.Substring(0, Math.Min(300, Text.Length)), @"\s+", " ").Trim();
             if (title.Length == 0) return Png != null ? L.T("Clipboard image", "剪贴板图片") : L.T("Blank", "空白");
@@ -110,20 +137,35 @@ namespace SmartPaste
         public PasteStack Stack = new PasteStack();
         public List<PasteStack> Saved = new List<PasteStack>();
 
+        public void Mask(Clip item)
+        {
+            item.Mask();
+            foreach (var c in All().Where(c => c.Same(item))) c.Mask();
+        }
+
+        public bool IsProtected(Clip item)
+        {
+            return item.IsMasked || All().Any(c => c.IsMasked && c.Same(item));
+        }
+
+        public void Enqueue(Clip item)
+        {
+            if (!IsProtected(item)) Stack.Items.Add(item.Copy());
+        }
+
         public void Add(Clip item, bool collect)
         {
-            if (Settings.Deduplicate)
+            if (Settings.SkipCards && item.Kind == "Card") return;
+            if (IsProtected(item)) item.Mask();
+            var old = Settings.Deduplicate ? History.FirstOrDefault(c => c.Same(item)) : null;
+            if (old != null)
             {
-                var old = History.FirstOrDefault(c => c.Same(item));
-                if (old != null)
-                {
-                    item.Pinned = old.Pinned;
-                    if (item.Png != null && item.Text.Length == 0) item.Text = old.Text;
-                    History.Remove(old);
-                }
+                item.Pinned = old.Pinned;
+                if (item.Png != null && item.Text.Length == 0) item.Text = old.Text;
+                History.Remove(old);
             }
             History.Insert(0, item);
-            if (collect) Stack.Items.Add(item.Copy());
+            if (collect) Enqueue(item);
         }
 
         public void Trim(DateTime now)
@@ -163,7 +205,9 @@ namespace SmartPaste
     // so adding a two-word clip never requires rewriting all the screenshots.
     internal sealed class Store
     {
-        readonly string directory, index;
+        readonly string directory, index, backup;
+        public bool Recovered { get; private set; }
+        public bool Rebuilt { get; private set; }
         readonly DataContractSerializer serializer = new DataContractSerializer(typeof(Library),
             null, int.MaxValue, false, false, null);
         public Store(string directory)
@@ -171,23 +215,68 @@ namespace SmartPaste
             this.directory = directory;
             Directory.CreateDirectory(directory);
             index = Path.Combine(directory, "library.dat");
+            backup = Path.Combine(directory, "library.bak");
         }
 
         public Library Load()
         {
-            if (!File.Exists(index)) return new Library();
-            using (var bytes = new MemoryStream(Read(index)))
+            Recovered = Rebuilt = false;
+            if (!File.Exists(index) && !File.Exists(backup)) return new Library();
+            var data = TryLoad(index);
+            if (data != null) return data;
+
+            // Never overwrite an unreadable index or prune the only copy of its blobs.
+            data = TryLoad(backup);
+            string recovery = Path.Combine(directory, "Recovery-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(recovery);
+            if (File.Exists(index)) File.Move(index, Path.Combine(recovery, "library.dat"));
+            if (data == null)
+            {
+                Rebuilt = true;
+                if (File.Exists(backup)) File.Move(backup, Path.Combine(recovery, "library.bak"));
+                foreach (var path in Directory.GetFiles(directory, "*.blob"))
+                    if (Valid(Path.GetFileNameWithoutExtension(path))) File.Move(path, Path.Combine(recovery, Path.GetFileName(path)));
+                data = new Library();
+                data.Settings.Paused = true; // The user's app exclusions may have been lost.
+            }
+            Recovered = true;
+            Save(data, false);
+            return data;
+        }
+
+        Library TryLoad(string path)
+        {
+            if (!File.Exists(path)) return null;
+            try { return ReadLibrary(path); }
+            catch (CryptographicException) { return null; }
+            catch (InvalidDataException) { return null; }
+            catch (SerializationException) { return null; }
+            catch (XmlException) { return null; }
+            // Access errors and future formats must propagate without moving user data.
+        }
+
+        Library ReadLibrary(string path)
+        {
+            using (var bytes = new MemoryStream(Read(path)))
             using (var zip = new DeflateStream(bytes, CompressionMode.Decompress))
             using (var reader = XmlDictionaryReader.CreateBinaryReader(zip, XmlDictionaryReaderQuotas.Max))
             {
                 var data = (Library)serializer.ReadObject(reader);
-                if (data.Version != 1) throw new InvalidDataException("Unsupported library version");
+                if (data == null) throw new InvalidDataException();
+                if (data.Version != 1) throw new NotSupportedException("Unsupported library version");
+                var p = data.Settings;
+                if (p == null || p.Hotkeys == null || p.Hotkeys.Length != Hotkeys.Names().Length || p.Rules == null ||
+                    p.Days < 0 || p.Days > 36500 || p.Limit < 1 || p.Scale < 100 || p.Scale > 175 ||
+                    data.History == null || data.Favorites == null || data.Notes == null || data.Folders == null ||
+                    data.Stack == null || data.Stack.Items == null || data.Saved == null ||
+                    data.Saved.Any(s => s == null || s.Items == null) || data.All().Any(c => c == null))
+                    throw new InvalidDataException();
                 data.Trim(DateTime.UtcNow);
                 return data;
             }
         }
 
-        public void Save(Library data)
+        public void Save(Library data, bool collect = true)
         {
             data.Trim(DateTime.UtcNow);
             using (var bytes = new MemoryStream())
@@ -195,8 +284,13 @@ namespace SmartPaste
                 using (var zip = new DeflateStream(bytes, CompressionLevel.Fastest, true))
                 using (var writer = XmlDictionaryWriter.CreateBinaryWriter(zip))
                     serializer.WriteObject(writer, data);
-                Write(index, bytes.ToArray());
+                // Mirror the latest commit, including deletions, so recovery cannot bring
+                // back cleared history or point at blobs that have been garbage collected.
+                var encrypted = Protect(bytes.ToArray());
+                Commit(index, encrypted);
+                Commit(backup, encrypted);
             }
+            if (!collect) return;
             // Only collect after a successful commit. A saved stack may outlive its source clips.
             var live = new HashSet<string>(data.All().SelectMany(c => c.Blobs()), StringComparer.Ordinal);
             foreach (var path in Directory.EnumerateFiles(directory, "*.blob"))
@@ -212,7 +306,7 @@ namespace SmartPaste
             string key;
             using (var sha = SHA256.Create()) key = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
             string path = Path.Combine(directory, key + ".blob");
-            if (!File.Exists(path)) Write(path, bytes);
+            if (!File.Exists(path)) Commit(path, Protect(bytes));
             return key;
         }
 
@@ -229,10 +323,15 @@ namespace SmartPaste
             return ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser);
         }
 
-        static void Write(string path, byte[] bytes)
+        static byte[] Protect(byte[] bytes)
+        {
+            return ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
+        }
+
+        static void Commit(string path, byte[] encrypted)
         {
             string temp = path + ".new";
-            File.WriteAllBytes(temp, ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser));
+            File.WriteAllBytes(temp, encrypted);
             if (File.Exists(path)) File.Replace(temp, path, null);
             else File.Move(temp, path);
         }

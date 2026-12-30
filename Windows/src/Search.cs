@@ -53,10 +53,24 @@ namespace SmartPaste
             }
         }
 
+        // Only explicit password fields and complete, validated card numbers. A bare
+        // password is indistinguishable from other text, so users can also mask a row.
+        public static string SensitiveKind(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            string s = text.Trim();
+            if (s.Length >= 13 && s.Length <= 32 && Regex.IsMatch(s, @"^[0-9 -]+$") && Card(s)) return "Card";
+            if (Regex.IsMatch(s, @"(?im)(?:^|[\s{,;""'])(?:password|passwd|pwd|密码|密碼)[""']?[ \t]*[:=：][ \t]*\S"))
+                return "Password";
+            return null;
+        }
+
         public static string Classify(string text)
         {
             string s = text.Trim();
             if (s.Length == 0) return "Text";
+            var sensitive = SensitiveKind(s);
+            if (sensitive != null) return sensitive;
             if (s.Length > 100000) s = s.Substring(0, 100000);
             try
             {
@@ -70,7 +84,6 @@ namespace SmartPaste
                 if (test(@"\{[^{}:]*:[^{};]*;[^{}]*\}")) return "CSS";
                 if (test(@"^(?:[a-z]:\\|\\\\|~/)[^\n]+$")) return "Text";
                 if (test(@"^(\$ )?(git|npm|npx|yarn|pnpm|docker|kubectl|cd|ls|cat|grep|rg|curl|wget|ssh|scp|python3?|pip3?|node|echo|make|go|cargo|java|mkdir|rm|cp|tar|ffmpeg|uv|conda|dotnet|powershell|pwsh|cmd|dir|winget|choco|set-location|get-\w+|write-\w+|\.\\\S+)( +[^\n]*)?$")) return "Command";
-                if (s.Length <= 25 && test(@"^[0-9 -]+$") && Card(s)) return "Card";
                 if (s.Length <= 24 && test(@"^[+0-9 ().-]+$") && test(@"[+ ( -]") && !test(@"^\d{4}[-.]\d{1,2}[-.]\d{1,2}$"))
                 {
                     int n = s.Count(char.IsDigit);
@@ -124,6 +137,7 @@ namespace SmartPaste
 
         public bool Matches(Clip clip)
         {
+            if (clip.IsMasked) return query.Length == 0 || Find(L.Kind(clip.Kind)) != null;
             return query.Length == 0 || Find(clip.Text) != null || Find(clip.Source) != null ||
                 Find(clip.Url) != null || Find(clip.Folder) != null || Find(L.Kind(clip.Kind)) != null;
         }

@@ -23,7 +23,7 @@ Right-click the tray icon to pause, ignore one copy, open settings or quit. Sign
 
 Under **Settings → General** you can reopen your last tab and folder. Change global shortcuts in **Settings → Shortcuts**, including optional bindings for Favorites, Notes, the Quick Bar and pausing capture. Enter a combination such as `Ctrl+Shift+F8` or leave a field blank to disable it. If another app already uses a shortcut, open SmartPaste from the tray. Automatic paste sends Ctrl+V to the original foreground window. In elevated apps or programs with a different paste shortcut, use **Copy** and paste manually.
 
-In the popup, **Ctrl+1…9** pastes by position, **Ctrl+D** toggles a favorite, **Ctrl+S** adds to Stack, **Ctrl+Del** deletes, **Ctrl+P** keeps the popup open and **Ctrl+,** opens settings. Right-click a row for more actions.
+In the popup, **Ctrl+1…9** pastes by position, **Ctrl+D** toggles a favorite, **Ctrl+N** opens a new Markdown note from any tab, **Ctrl+S** adds to Stack, **Ctrl+Del** deletes, **Ctrl+P** keeps the popup open and **Ctrl+,** opens settings. Right-click a row for more actions.
 
 ## Workflows
 
@@ -37,9 +37,15 @@ In the popup, **Ctrl+1…9** pastes by position, **Ctrl+D** toggles a favorite, 
 
 The app has no networking or telemetry. SmartPaste uses Windows data protection (DPAPI) for the local index and deduplicated binary files in `%LOCALAPPDATA%\SmartPaste`. Other software running as the same Windows user may access this data. Pasted items remain on the system clipboard. Windows clipboard history and other clipboard managers are separate from SmartPaste.
 
-SmartPaste skips recognized password managers and copies marked excluded or disallowed for Windows clipboard history. Detection cannot identify every secret, especially in browser tabs. Pause capture or use app and text exclusions in **Settings → Privacy**. Windows are excluded from screen capture where supported by default. This is not a guarantee against all capture methods.
+SmartPaste skips recognized password managers and copies marked excluded or disallowed for Windows clipboard history. Recognized card numbers and explicitly labeled password fields are permanently masked. Right-click a history row and select **Mask permanently** to protect it and matching saved entries. Hidden values are excluded from search, previews, transforms, favorites and Stack collection. You can still paste a protected item directly from history. SmartPaste marks that paste as excluded from Windows clipboard history. The target program receives the actual value. You can opt out of recording recognized cards altogether.
+
+Detection cannot identify every secret, especially in browser tabs. Pause capture or use app and text exclusions in **Settings → Privacy**. Windows are excluded from screen capture where supported by default. This is not a guarantee against all capture methods.
 
 The default history limits are 200 entries and 256 MB of estimated payloads. Pinned entries, favorites, notes and saved or active stacks can exceed these limits. Clear unpinned history in **Settings → Clipboard**. To erase all SmartPaste data, quit the app and delete its local data folder.
+
+The encrypted backup mirrors the latest saved index, including deletions. If the main index is unreadable, SmartPaste isolates it and restores the backup. If both are unreadable, the damaged files and encrypted blobs are moved into a `Recovery-…` subfolder. A new library starts paused so you can review your privacy settings first.
+
+Windows only exposes the current clipboard. SmartPaste snapshots each accessible update immediately, releases the clipboard before encoding or saving, and processes snapshots in order. A copy replaced before Windows delivers its notification cannot be recovered by a listener.
 
 ## Build and test
 
@@ -49,10 +55,13 @@ From a checkout of this branch, run the following in the repository root. The ex
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Windows\build.ps1 -Test
 ```
 
-The script uses the system .NET Framework compiler and Windows metadata. It creates `dist\SmartPaste-Windows\SmartPaste.exe` and `dist\SmartPaste-Windows.zip`. Tests use a unique temporary library and do not replace the clipboard. The executable is unsigned.
+The script uses the system .NET Framework compiler and Windows metadata. It creates `dist\SmartPaste-Windows\SmartPaste.exe` and `dist\SmartPaste-Windows.zip`. The default tests use a unique temporary library and leave the clipboard untouched. The executable is unsigned.
+
+- Add `-OcrTest` to recognize a generated image with an installed English Windows OCR language pack. A missing pack is reported as a skip.
+- **Use `-NativeTest` only on a disposable desktop.** It replaces the Windows clipboard with test data and checks native formats, privacy markers, stale writes and a burst of clipboard notifications. The Windows workflow runs both options on a fresh GitHub-hosted runner.
 
 ## 简体中文快速上手
 
 解压后双击 **SmartPaste.exe**，无需安装或管理员权限。复制内容后，在目标窗口按 **Ctrl+Alt+V**，输入关键词搜索，上下键选择，回车粘贴，**Shift+回车** 粘贴纯文本。按 **Ctrl+空格** 预览和变换，**Ctrl+D** 收藏，**Ctrl+S** 加入堆栈。**Ctrl+Alt+Shift+S** 按顺序粘贴，**Ctrl+Alt+2** 框选屏幕文字。
 
-右键托盘图标可以暂停记录、忽略下一次复制、打开设置或退出。在设置中可更改语言、快捷键、保存期限、隐私过滤和 OCR 语言。记录保存在当前用户的 `%LOCALAPPDATA%\SmartPaste`，由 Windows 帐户加密。复制密码等敏感信息前建议暂停记录。
+右键托盘图标可以暂停记录、忽略下一次复制、打开设置或退出。在设置中可更改语言、快捷键、保存期限、隐私过滤和 OCR 语言。记录保存在当前用户的 `%LOCALAPPDATA%\SmartPaste`，由 Windows 帐户加密。银行卡号和带密码标签的文本会自动掩码，也可右键选择“永久掩码”。掩码条目仍可直接粘贴。复制其他敏感信息前建议暂停记录。主索引损坏时将自动从加密备份恢复，若两者均损坏则隔离原文件并暂停记录。

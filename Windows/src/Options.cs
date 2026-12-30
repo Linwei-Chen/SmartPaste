@@ -66,7 +66,7 @@ namespace SmartPaste
             var images = Add(history, Check(T("Save images", "记录图片"), Pref.SaveImages));
             var files = Add(history, Check(T("Save file references", "记录文件路径"), Pref.SaveFiles));
             Add(history, Button(T("Clear unpinned history", "清空未置顶的历史"), () => {
-                if (Confirm(T("Clear all unpinned history now?", "立即清空所有未置顶的历史？"))) { Data.History.RemoveAll(c => !c.Pinned); app.Changed(); app.Save(); }
+                if (Confirm(T("Clear all unpinned history now?", "立即清空所有未置顶的历史？"))) app.ClearHistory();
             }));
             var privacy = Page(T("Privacy", "隐私"));
             var hide = Add(privacy, Check(T("Hide windows from screen capture where supported", "系统支持时在录屏中隐藏窗口"), Pref.PrivateWindows));

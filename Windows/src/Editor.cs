@@ -25,6 +25,7 @@ namespace SmartPaste
         public Editor(App app, History owner, Clip item, int tab, string folder)
             : base(app, tab == 2 ? T("Markdown note", "Markdown 笔记") : tab == 1 ? T("Favorite", "收藏") : T("Preview", "预览"), 680, 530, owner)
         {
+            if (item != null && item.IsMasked) throw new InvalidOperationException("Protected item");
             clip = item ?? new Clip { Folder = folder, Source = "SmartPaste" };
             note = tab == 2;
             snippet = tab == 1 && clip.Files == null && clip.Png == null;
@@ -53,7 +54,9 @@ namespace SmartPaste
             if (snippet) Add(actions, Button(T("Save snippet", "保存片段"), SaveSnippet));
             if (!note) Add(actions, Button(T("Save as note", "存为笔记"), () => {
                 if (editor.Text.Length == 0) return;
-                Data.Notes.Insert(0, SmartPaste.Clip.FromText(editor.Text, "SmartPaste")); app.Changed(); Close();
+                var noteClip = SmartPaste.Clip.FromText(editor.Text, "SmartPaste");
+                if (Data.IsProtected(noteClip)) { stats.Text = T("Protected content", "内容已掩码"); return; }
+                Data.Notes.Insert(0, noteClip); app.Changed(); Close();
             }));
             Add(actions, Button(T("Export", "导出"), Export));
             Add(actions, Button(T("Split…", "拆分…"), Split));
@@ -136,6 +139,9 @@ namespace SmartPaste
             {
                 var text = await Ocr.Read(app.Store.Get(clip.Png), Pref);
                 if (!IsVisible || editor.Text != before) return;
+                var recognized = SmartPaste.Clip.FromText(text, "OCR");
+                if (recognized.Excluded(Pref.IgnorePattern, Pref.SkipCards)) { stats.Text = T("Excluded by privacy settings.", "隐私设置已忽略。"); return; }
+                if (Data.IsProtected(recognized)) { Data.Mask(clip); app.Changed(); Close(); return; }
                 clip.Text = text; Change(text); app.Changed();
             }
             catch (Exception) { stats.Text = Ocr.Failure; }
@@ -152,6 +158,7 @@ namespace SmartPaste
         void SaveSnippet()
         {
             if (editor.Text.Length == 0) return;
+            if (Data.IsProtected(SmartPaste.Clip.FromText(editor.Text, "SmartPaste"))) { stats.Text = T("Protected content", "内容已掩码"); return; }
             if (initial != editor.Text)
             {
                 clip.Text = editor.Text; clip.Kind = Classifier.Classify(clip.Text);
@@ -199,7 +206,7 @@ namespace SmartPaste
                         var sep = index == 8 ? Ask(T("Separator", "分隔符"), "") : "";
                         if (index == 8 && sep == "") return;
                         var parts = Transforms.Split(editor.Text, index, sep).Select(x => SmartPaste.Clip.FromText(x, "SmartPaste")).ToArray();
-                        if (toStack) Data.Stack.Items.AddRange(parts);
+                        if (toStack) foreach (var part in parts) Data.Enqueue(part);
                         else foreach (var part in parts.Reverse()) Data.Add(part, false);
                         app.Changed(); Close();
                         Dispatcher.BeginInvoke(new Action(() => app.Open(toStack ? 3 : 0)));

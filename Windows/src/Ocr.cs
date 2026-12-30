@@ -66,7 +66,7 @@ namespace SmartPaste
             }
         }
 
-        public static byte[] Select()
+        public static byte[] Select(bool privateWindows)
         {
             var canvas = new Canvas { Background = new SolidColorBrush(Color.FromArgb(72, 0, 0, 0)) };
             var box = new Rectangle { Stroke = Brushes.White, StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromArgb(36, 80, 165, 255)) };
@@ -77,6 +77,7 @@ namespace SmartPaste
                 Left = SystemParameters.VirtualScreenLeft, Top = SystemParameters.VirtualScreenTop,
                 Width = SystemParameters.VirtualScreenWidth, Height = SystemParameters.VirtualScreenHeight
             };
+            overlay.SourceInitialized += (s, e) => Native.Protect(overlay, privateWindows);
             Point start = new Point(), a = start, b = start;
             overlay.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) overlay.Close(); };
             overlay.MouseRightButtonDown += (s, e) => overlay.Close();

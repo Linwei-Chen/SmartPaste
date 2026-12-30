@@ -30,7 +30,7 @@ namespace SmartPaste
 
         public bool Matches(Clip c)
         {
-            return Auto && (Kind.Length == 0 || c.Kind == Kind) &&
+            return Auto && !c.IsMasked && (Kind.Length == 0 || c.Kind == Kind) &&
                 (App.Length == 0 || c.Source.Equals(App, StringComparison.OrdinalIgnoreCase)) &&
                 (Site.Length == 0 || c.Url.IndexOf(Site, StringComparison.OrdinalIgnoreCase) >= 0) &&
                 (Lines <= 1 || c.Text.Count(ch => ch == '\n') + 1 >= Lines) &&

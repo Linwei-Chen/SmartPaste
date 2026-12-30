@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Runs with Windows PowerShell 5.1 or PowerShell 7, using only Windows components.
-param([switch]$Test)
+param([switch]$Test, [switch]$NativeTest, [switch]$OcrTest)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
@@ -24,10 +24,14 @@ $flags = @('/nologo','/utf8output','/codepage:65001','/warnaserror+','/optimize+
     "/win32icon:$tmp\app.ico","/win32manifest:$PSScriptRoot\app.manifest","/resource:$root\docs\icon.png,icon.png")
 & "$fx\csc.exe" @flags @refs /target:winexe "/out:$out\SmartPaste.exe" @sources
 if ($LASTEXITCODE) { throw 'Windows build failed' }
-if ($Test) {
-    & "$fx\csc.exe" @flags @refs /target:exe /main:SmartPaste.Tests "/out:$tmp\Tests.exe" @sources "$PSScriptRoot\tests\Tests.cs"
+if ($Test -or $NativeTest -or $OcrTest) {
+    $tests = (Get-ChildItem "$PSScriptRoot\tests\*.cs").FullName
+    & "$fx\csc.exe" @flags @refs /target:exe /main:SmartPaste.Tests "/out:$tmp\Tests.exe" @sources @tests
     if ($LASTEXITCODE) { throw 'Windows test build failed' }
-    & "$tmp\Tests.exe"
+    $testArgs = @()
+    if ($NativeTest) { $testArgs += '--native' }
+    if ($OcrTest) { $testArgs += '--ocr' }
+    & "$tmp\Tests.exe" @testArgs
     if ($LASTEXITCODE) { throw 'Windows tests failed' }
 }
 Copy-Item "$root\LICENSE","$PSScriptRoot\README.md" -Destination $out

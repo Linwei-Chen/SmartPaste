@@ -99,88 +99,120 @@ namespace SmartPaste
             return names;
         }
 
-        // Return false only when the clipboard lock is busy. Do not retry excluded copies.
-        public static bool TryRead(IntPtr window, Preferences settings, Store store, out Clip item, out uint sequence)
+        // Each snapshot owns its bytes. No clipboard handles may escape CloseClipboard.
+        internal sealed class Snapshot
         {
-            item = null;
-            sequence = Native.GetClipboardSequenceNumber();
+            internal string Source;
+            internal uint Sequence;
+            internal int Generation;
+            internal bool Collect;
+            internal DateTime Time = DateTime.UtcNow;
+            internal string[] Files;
+            internal BitmapSource Pixels;
+            internal byte[] Text, Html, Rtf, Png;
+
+            internal long Size
+            {
+                get
+                {
+                    return (Pixels == null ? 0L : (long)Pixels.PixelWidth * Pixels.PixelHeight * 4) +
+                        (Files == null ? 0 : Files.Sum(p => 2L * p.Length)) + (Text == null ? 0 : Text.Length) +
+                        (Png == null ? 0 : Png.Length) + (Html == null ? 0 : Html.Length) + (Rtf == null ? 0 : Rtf.Length);
+                }
+            }
+
+            // Invoked by a serial worker, after releasing the clipboard.
+            internal Clip Prepare(Store store, string ignorePattern, bool skipCards)
+            {
+                var c = new Clip { Source = Source, Time = Time };
+                if (Files != null)
+                {
+                    c.Files = Files;
+                    c.Text = string.Join("\r\n", Files);
+                    c.Kind = Files.Length == 1 ? Classifier.FileKind(Files[0]) : "File";
+                }
+                else if (Png != null || Pixels != null)
+                {
+                    if (Png == null) Png = Encode(Pixels, false);
+                    if (Png.Length > 33554432) return null;
+                    using (var stream = new MemoryStream(Png))
+                    {
+                        var frame = new PngBitmapDecoder(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+                        if ((long)frame.PixelWidth * frame.PixelHeight > 40000000) return null;
+                    }
+                    c.Kind = "Image";
+                }
+                else
+                {
+                    c.Text = DecodeText(Text);
+                    if (Html != null)
+                    {
+                        string raw = Encoding.UTF8.GetString(Html).TrimEnd('\0');
+                        c.Url = Regex.Match(raw.Substring(0, Math.Min(4096, raw.Length)), @"(?im)^SourceURL:([^\r\n]+)").Groups[1].Value;
+                        if (c.Text.Length == 0) c.Text = Transforms.Html(raw, false);
+                    }
+                    if (c.Text.Length == 0) return null;
+                    c.Kind = Classifier.Classify(c.Text);
+                    if (!c.IsMasked && Source.StartsWith("Figma", StringComparison.OrdinalIgnoreCase)) c.Kind = "Figma";
+                    if (c.Kind == "Text" && (Html != null || Rtf != null)) c.Kind = "Rich text";
+                }
+                if (c.Excluded(ignorePattern, skipCards)) return null;
+                if (c.IsMasked) { c.Mask(); return c; }
+                c.Png = store.Put(Png);
+                c.Html = store.Put(Html);
+                c.Rtf = store.Put(Rtf);
+                c.Bytes = (Png == null ? 0 : Png.Length) + (Rtf == null ? 0 : Rtf.Length) + (Html == null ? 0 : Html.Length);
+                return c;
+            }
+        }
+
+        // False requests a retry. True with no snapshot is an intentionally ignored update.
+        internal static bool TryCapture(IntPtr window, Preferences settings, uint expected, out Snapshot result)
+        {
+            result = null;
+            string source = Native.ProcessName(Native.GetClipboardOwner());
+            string front = Native.ProcessName(Native.GetForegroundWindow());
+            if (source == "") source = front;
+            if (Classifier.IgnoreApp(source, settings) || Classifier.PasswordManager(front) ||
+                (!settings.OnlyListed && Classifier.IgnoreApp(front, settings))) return true;
             if (!OpenClipboard(window)) return false;
-            byte[] text = null, html = null, rtf = null, png = null;
-            string[] files = null;
-            string source;
             try
             {
-                source = Native.ProcessName(Native.GetClipboardOwner());
-                string front = Native.ProcessName(Native.GetForegroundWindow());
-                if (source == "") source = front;
-                if (Private() || Classifier.IgnoreApp(source, settings) || Classifier.PasswordManager(front) ||
-                    (!settings.OnlyListed && Classifier.IgnoreApp(front, settings))) return true;
+                if (Native.GetClipboardSequenceNumber() != expected) return false;
+                if (Private()) return true;
+                var data = new Snapshot { Source = source };
                 if (IsClipboardFormatAvailable(Drop))
                 {
-                    if (settings.SaveFiles) files = Paths();
+                    if (!settings.SaveFiles || (data.Files = Paths()) == null) return true;
                 }
                 else if (IsClipboardFormatAvailable(Unicode) || (IsClipboardFormatAvailable(Html) &&
                     !IsClipboardFormatAvailable(Png) && !IsClipboardFormatAvailable(Bitmap)))
                 {
                     if (!settings.SaveText) return true;
-                    text = Read(Unicode, 8000002);
-                    html = Read(Html);
-                    rtf = Read(Rtf);
+                    data.Text = Read(Unicode, 8000002);
+                    data.Html = Read(Html);
+                    data.Rtf = Read(Rtf);
                 }
                 else if (settings.SaveImages)
                 {
-                    png = Read(Png, 33554432);
-                    if (png == null && IsClipboardFormatAvailable(Bitmap))
+                    data.Png = Read(Png, 33554432);
+                    if (data.Png == null)
                     {
+                        if (!IsClipboardFormatAvailable(Bitmap)) return true;
                         var handle = GetClipboardData(Bitmap);
-                        if (handle != IntPtr.Zero)
-                            png = Encode(Imaging.CreateBitmapSourceFromHBitmap(handle, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()), false);
+                        if (handle == IntPtr.Zero) return true;
+                        var sourceBitmap = Imaging.CreateBitmapSourceFromHBitmap(handle, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        if ((long)sourceBitmap.PixelWidth * sourceBitmap.PixelHeight > 40000000) return true;
+                        data.Pixels = new WriteableBitmap(sourceBitmap);
+                        data.Pixels.Freeze();
                     }
                 }
+                else return true;
+                data.Sequence = Native.GetClipboardSequenceNumber();
+                result = data;
+                return true;
             }
-            finally { sequence = Native.GetClipboardSequenceNumber(); CloseClipboard(); }
-
-            var c = new Clip { Source = source };
-            if (files != null)
-            {
-                c.Files = files;
-                c.Text = string.Join("\r\n", files);
-                c.Kind = files.Length == 1 ? Classifier.FileKind(files[0]) : "File";
-            }
-            else if (png != null)
-            {
-                if (png.Length > 33554432) return true;
-                // Reject malformed or oversized images before decoding full-size pixels.
-                using (var stream = new MemoryStream(png))
-                {
-                    var frame = new PngBitmapDecoder(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
-                    if ((long)frame.PixelWidth * frame.PixelHeight > 40000000) return true;
-                }
-                c.Png = store.Put(png);
-                c.Bytes = png.Length;
-                c.Kind = "Image";
-            }
-            else
-            {
-                c.Text = DecodeText(text);
-                if (html != null)
-                {
-                    string raw = Encoding.UTF8.GetString(html).TrimEnd('\0');
-                    c.Url = Regex.Match(raw.Substring(0, Math.Min(4096, raw.Length)), @"(?im)^SourceURL:([^\r\n]+)").Groups[1].Value;
-                    if (c.Text.Length == 0) c.Text = Transforms.Html(raw, false);
-                }
-                if (c.Text.Length == 0) return true;
-                c.Kind = Classifier.Classify(c.Text);
-                if (c.Kind == "Card" && settings.SkipCards) return true;
-                if (source.StartsWith("Figma", StringComparison.OrdinalIgnoreCase)) c.Kind = "Figma";
-                if (c.Kind == "Text" && (html != null || rtf != null)) c.Kind = "Rich text";
-            }
-            if (settings.IgnorePattern != "" && Regex.IsMatch(c.Text, settings.IgnorePattern, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100))) return true;
-            c.Html = store.Put(html);
-            c.Rtf = store.Put(rtf);
-            c.Bytes += (rtf == null ? 0 : rtf.Length) + (html == null ? 0 : html.Length);
-            item = c;
-            return true;
+            finally { CloseClipboard(); }
         }
 
         public static BitmapSource Decode(byte[] bytes, int width = 0)
@@ -217,6 +249,11 @@ namespace SmartPaste
         public static Dictionary<uint, byte[]> Formats(Clip c, Store store, bool plain)
         {
             var formats = new Dictionary<uint, byte[]>();
+            if (c.IsMasked)
+            {
+                formats[Exclude] = new byte[4];
+                formats[Include] = new byte[4];
+            }
             if (!plain && c.Files != null)
             {
                 byte[] names = Encoding.Unicode.GetBytes(string.Join("\0", c.Files) + "\0\0");
@@ -235,8 +272,8 @@ namespace SmartPaste
                 string s = plain ? c.Original ?? c.Text : c.Text;
                 if (s.Length == 0) throw new InvalidOperationException(L.T("No text to paste.", "没有可粘贴的文本。"));
                 formats[Unicode] = Encoding.Unicode.GetBytes(s + "\0");
-                if (!plain && c.Rtf != null) formats[Rtf] = store.Get(c.Rtf);
-                if (!plain && c.Html != null) formats[Html] = store.Get(c.Html);
+                if (!c.IsMasked && !plain && c.Rtf != null) formats[Rtf] = store.Get(c.Rtf);
+                if (!c.IsMasked && !plain && c.Html != null) formats[Html] = store.Get(c.Html);
             }
             formats[Cloud] = new byte[4];
             return formats;

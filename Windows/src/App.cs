@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -29,7 +30,12 @@ namespace SmartPaste
         Window quickBar;
         uint seen, own;
         string original;
-        bool skip, busy, reading;
+        readonly DispatcherTimer retry = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        readonly Queue<Board.Snapshot> queue = new Queue<Board.Snapshot>();
+        Task processing = Task.CompletedTask;
+        long pendingBytes;
+        int attempts, generation;
+        bool skip, busy, capturing, pending, quitting, configuring;
         internal IntPtr Target;
         internal Store Store;
         internal Library Data;
@@ -67,16 +73,16 @@ namespace SmartPaste
         {
             if (Store == null) Store = new Store(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartPaste"));
             Data = Store.Load();
-            receiver = new HwndSource(new HwndSourceParameters(Id) { Width = 0, Height = 0, WindowStyle = 0 });
-            receiver.AddHook(Message);
+            Listen();
             Keys = new Hotkeys(receiver.Handle);
-            seen = Native.GetClipboardSequenceNumber();
-            if (!Native.AddClipboardFormatListener(receiver.Handle)) throw new Win32Exception();
             flush.Tick += (s, e) => Save();
             tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Open(Pref.OpeningTab); };
             tray.Visible = true;
             Configure();
+            if (Store.Recovered) Notify(Store.Rebuilt
+                ? L.T("Unreadable history was isolated. Capture is paused. Review privacy settings before resuming.", "无法读取的历史已隔离，记录已暂停。请先检查隐私设置。")
+                : L.T("History restored from the encrypted backup.", "已从加密备份恢复历史。"));
             if (!background) Open(Pref.OpeningTab);
         }
 
@@ -106,16 +112,30 @@ namespace SmartPaste
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add(Pref.Paused ? L.T("Resume capture", "继续记录") : L.T("Pause capture", "暂停记录"), null, (s, e) => Command(8));
             menu.Items.Add((skip ? "✓  " : "") + L.T("Ignore next copy", "忽略下一次复制"), null, (s, e) => { skip = !skip; UpdateTray(); });
-            menu.Items.Add(L.T("Settings…", "设置…"), null, (s, e) => Open(4));
-            menu.Items.Add(L.T("Quit SmartPaste", "退出 SmartPaste"), null, (s, e) => Shutdown());
+            menu.Items.Add(L.T("Settings…", "设置…"), null, (s, e) => ShowSettings());
+            menu.Items.Add(L.T("Quit SmartPaste", "退出 SmartPaste"), null, async (s, e) => {
+                quitting = true;
+                retry.Stop();
+                await processing;
+                Shutdown();
+            });
             var old = tray.ContextMenuStrip;
             tray.ContextMenuStrip = menu;
             if (old != null) Dispatcher.BeginInvoke(new Action(old.Dispose), DispatcherPriority.Background);
         }
 
+        internal void Listen()
+        {
+            receiver = new HwndSource(new HwndSourceParameters(Id) { Width = 0, Height = 0, WindowStyle = 0 });
+            receiver.AddHook(Message);
+            retry.Tick += (s, e) => ReadClipboard();
+            seen = Native.GetClipboardSequenceNumber();
+            if (!Native.AddClipboardFormatListener(receiver.Handle)) throw new Win32Exception();
+        }
+
         IntPtr Message(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == 0x031D && !reading) ReadClipboard();
+            if (msg == 0x031D) { attempts = 0; ReadClipboard(); }
             if (msg == 0x0312 || msg == ShowMessage)
             {
                 int command = msg == ShowMessage ? 0 : unchecked((int)wParam.ToInt64() - 100);
@@ -125,24 +145,67 @@ namespace SmartPaste
             return IntPtr.Zero;
         }
 
-        async void ReadClipboard()
+        // Snapshot each accessible update immediately, even during the previous clip's
+        // encode/save. A busy clipboard or a reentrant owner schedules another read.
+        void ReadClipboard()
         {
-            reading = true;
+            if (quitting) return;
+            if (capturing) { pending = true; return; }
+            retry.Stop();
+            capturing = true;
+            pending = false;
+            uint current = Native.GetClipboardSequenceNumber();
             try
             {
-                for (int attempt = 0; attempt < 12; attempt++)
+                if (current == seen || current == own || Native.GetClipboardOwner() == receiver.Handle) return;
+                original = null;
+                if (Pref.Paused || skip)
                 {
-                    await Task.Delay(attempt == 0 ? 10 : 30);
-                    uint current = Native.GetClipboardSequenceNumber();
-                    if (current == seen || current == own) break;
-                    original = null;
-                    if (Pref.Paused || skip) { seen = current; if (skip) { skip = false; UpdateTray(); } break; }
-                    Clip clip;
-                    uint sequence;
-                    if (!Board.TryRead(receiver.Handle, Pref, Store, out clip, out sequence)) continue;
-                    seen = sequence;
-                    if (clip == null) break;
-                    if (clip.Files == null && clip.Png == null)
+                    seen = current;
+                    if (skip) { skip = false; UpdateTray(); }
+                    return;
+                }
+                Board.Snapshot snapshot;
+                if (!Board.TryCapture(receiver.Handle, Pref, current, out snapshot))
+                {
+                    pending = ++attempts <= 15;
+                    return;
+                }
+                seen = snapshot == null ? current : snapshot.Sequence;
+                if (snapshot == null) return;
+                if (pendingBytes + snapshot.Size > 256L * 1048576 || queue.Count >= 2048)
+                {
+                    Notify(L.T("Capture queue full. This copy was skipped.", "记录队列已满，已跳过本次复制。"));
+                    return;
+                }
+                snapshot.Collect = Collect;
+                snapshot.Generation = generation;
+                pendingBytes += snapshot.Size;
+                queue.Enqueue(snapshot);
+                if (queue.Count == 1) processing = Dispatcher.InvokeAsync<Task>(Drain).Task.Unwrap();
+            }
+            catch (Exception) { seen = current; Notify(L.T("Could not read this copy.", "无法读取本次复制。")); }
+            finally
+            {
+                capturing = false;
+                if (pending || current != Native.GetClipboardSequenceNumber()) retry.Start();
+            }
+        }
+
+        async Task Drain()
+        {
+            while (queue.Count != 0)
+            {
+                var snapshot = queue.Peek();
+                long size = snapshot.Size;
+                string ignore = Pref.IgnorePattern;
+                bool skipCards = Pref.SkipCards;
+                try
+                {
+                    if (snapshot.Generation != generation) continue;
+                    var clip = await Task.Run(() => snapshot.Prepare(Store, ignore, skipCards));
+                    if (clip == null || snapshot.Generation != generation || Pref.Paused) continue;
+                    if (!Data.IsProtected(clip) && clip.Files == null && clip.Png == null && snapshot.Sequence == Native.GetClipboardSequenceNumber())
                     {
                         var rule = Pref.Rules.FirstOrDefault(r => r.Matches(clip));
                         if (rule != null)
@@ -153,7 +216,7 @@ namespace SmartPaste
                                 var changed = Clip.FromText(result, clip.Source);
                                 changed.Original = clip.Text;
                                 changed.Url = clip.Url;
-                                if (Board.TryWrite(receiver.Handle, Board.Formats(changed, Store, false), sequence, out own))
+                                if (!Data.IsProtected(changed) && Board.TryWrite(receiver.Handle, Board.Formats(changed, Store, false), snapshot.Sequence, out own))
                                 {
                                     original = clip.Text;
                                     clip = changed;
@@ -161,13 +224,21 @@ namespace SmartPaste
                             }
                         }
                     }
-                    Data.Add(clip, Collect);
+                    Data.Add(clip, snapshot.Collect);
                     Changed();
-                    break;
                 }
+                catch (Exception) { Notify(L.T("Could not process this copy.", "无法处理本次复制。")); }
+                finally { queue.Dequeue(); pendingBytes -= size; }
             }
-            catch (Exception) { Notify(L.T("Could not read this copy.", "无法读取本次复制。")); }
-            finally { reading = false; }
+        }
+
+        internal void ClearHistory()
+        {
+            generation++;
+            seen = Native.GetClipboardSequenceNumber();
+            Data.History.RemoveAll(c => !c.Pinned);
+            Changed();
+            Save();
         }
 
         internal void Changed()
@@ -181,7 +252,7 @@ namespace SmartPaste
         internal void Save()
         {
             flush.Stop();
-            try { Store.Save(Data); }
+            try { Store.Save(Data, queue.Count == 0); }
             catch (Exception) { Notify(L.T("Could not save. Check available disk space and permissions.", "保存失败。请检查磁盘空间与权限。")); }
         }
 
@@ -196,10 +267,28 @@ namespace SmartPaste
             if (Native.External(foreground)) Target = foreground;
         }
 
+        internal void ShowSettings()
+        {
+            if (configuring || (popup != null && popup.Modal)) return;
+            bool visible = popup != null && popup.IsVisible;
+            configuring = true;
+            try
+            {
+                if (new Options(this, visible ? popup : null).ShowDialog() == true)
+                {
+                    if (popup != null) popup.Close();
+                    Configure();
+                }
+            }
+            finally { configuring = false; }
+            if (visible && popup == null) Open(Pref.OpeningTab);
+            else if (visible) popup.Refresh();
+        }
+
         internal void Open(int tab)
         {
             RememberTarget();
-            if (popup != null && popup.Modal) return;
+            if (configuring || (popup != null && popup.Modal)) return;
             if (popup == null)
             {
                 popup = new History(this);
@@ -210,7 +299,7 @@ namespace SmartPaste
 
         internal void Command(int i)
         {
-            if (popup != null && popup.Modal) return;
+            if (configuring || (popup != null && popup.Modal)) return;
             RememberTarget();
             switch (i)
             {
@@ -222,7 +311,7 @@ namespace SmartPaste
                 case 5: Capture(); break;
                 case 6: Open(1); break;
                 case 7:
-                    if (Data.History.Count > 0) { Data.Stack.Items.Add(Data.History[0].Copy()); Changed(); }
+                    if (Data.History.Count > 0) { Data.Enqueue(Data.History[0]); Changed(); }
                     break;
                 case 8: Pref.Paused = !Pref.Paused; UpdateTray(); Changed(); break;
                 case 9: Open(2); break;
@@ -243,7 +332,7 @@ namespace SmartPaste
                     return;
                 }
                 if (own == Native.GetClipboardSequenceNumber() && original != null) text = original;
-                Paste(new Clip { Text = text }, true, false);
+                Paste(Clip.FromText(text, "SmartPaste"), true, false);
             }
             catch (Exception) { Notify(L.T("Cannot read clipboard.", "无法读取剪贴板。")); }
         }
@@ -252,6 +341,11 @@ namespace SmartPaste
         {
             if (busy) return;
             if (clip == null) { Notify(L.T("Stack complete. Restart it to paste again.", "堆栈已粘贴完毕。可重置后再次粘贴。")); return; }
+            if (Data.IsProtected(clip))
+            {
+                clip.Mask();
+                if (copyOnly || stack) { Notify(L.T("Protected item. Paste directly from history.", "已掩码，请从历史记录直接粘贴。")); return; }
+            }
             busy = true;
             IntPtr target = Target;
             uint sequence = Native.GetClipboardSequenceNumber();
@@ -259,7 +353,10 @@ namespace SmartPaste
             {
                 if (plain && clip.Png != null && clip.Text.Length == 0)
                 {
-                    clip.Text = await Ocr.Read(Store.Get(clip.Png), Pref);
+                    string text = await Ocr.Read(Store.Get(clip.Png), Pref);
+                    if (Clip.FromText(text, "OCR").Excluded(Pref.IgnorePattern, Pref.SkipCards)) return;
+                    clip.Text = text;
+                    if (Classifier.SensitiveKind(text) != null) Data.Mask(clip);
                     Changed();
                 }
                 if (!copyOnly && Native.External(Native.GetForegroundWindow()) && Native.GetForegroundWindow() != target)
@@ -304,11 +401,11 @@ namespace SmartPaste
             {
                 if (popup != null) popup.Hide();
                 await Task.Delay(180);
-                var image = Ocr.Select();
+                var image = Ocr.Select(Pref.PrivateWindows);
                 if (image == null) return;
                 uint before = Native.GetClipboardSequenceNumber();
                 var clip = Clip.FromText(await Ocr.Read(image, Pref), "OCR");
-                if (!Pref.Paused && Pref.SaveText) { Data.Add(clip, Collect); Changed(); }
+                if (!Pref.Paused && Pref.SaveText && !clip.Excluded(Pref.IgnorePattern, Pref.SkipCards)) { Data.Add(clip, Collect); Changed(); }
                 original = null;
                 bool copied = Board.TryWrite(receiver.Handle, Board.Formats(clip, Store, false), before, out own);
                 Notify(copied ? L.T("Text copied.", "文字已复制。") : L.T("Clipboard changed. Copy skipped.", "剪贴板有变化，已跳过复制。"));
@@ -319,8 +416,10 @@ namespace SmartPaste
 
         protected override void OnExit(ExitEventArgs e)
         {
+            quitting = true;
+            retry.Stop();
             Native.RemoveClipboardFormatListener(receiver.Handle);
-            Keys.Dispose();
+            if (Keys != null) Keys.Dispose();
             Save();
             tray.Visible = false;
             tray.Dispose();

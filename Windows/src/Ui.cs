@@ -164,7 +164,7 @@ namespace SmartPaste
                 Left = SystemParameters.WorkArea.Width / 2 - 128 };
             var panel = Row(Glyph("\uE700"), Button(T("History", "历史"), () => app.Open(0)),
                 Button(T("Favorites", "收藏"), () => app.Open(1), false, "\uE734"), Button(T("Notes", "笔记"), () => app.Open(2), false, "\uE70B"),
-                Button("OCR", () => app.Command(5)), Button(T("Settings", "设置"), () => app.Open(4), false, "\uE713"));
+                Button("OCR", () => app.Command(5)), Button(T("Settings", "设置"), app.ShowSettings, false, "\uE713"));
             panel.HorizontalAlignment = HorizontalAlignment.Center;
             win.Content = panel;
             win.MouseLeftButtonDown += (s, e) => win.DragMove();
