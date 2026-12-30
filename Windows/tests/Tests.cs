@@ -145,7 +145,10 @@ namespace SmartPaste
             data.Add(manual, true);
             data.Favorites.Add(manual.Copy());
             data.Saved.Add(data.Stack.Snapshot("saved"));
+            data.Notes.Add(new Clip { Text = "transformed", Original = manual.Text });
             data.Mask(manual);
+            Equal(true, data.Notes.Last().IsMasked, "Mask follows a rule's retained original");
+            Equal(true, data.IsProtected(Clip.FromText("transformed", "Other")), "Protected rule result remains hidden");
             data.Add(Clip.FromText("manual test", "Another app"), true);
             Equal(true, data.All().All(c => c.IsMasked), "Mask follows duplicates and snapshots");
             Equal(1, data.Stack.Items.Count, "Do not collect manually masked duplicate");

@@ -45,7 +45,7 @@ The default history limits are 200 entries and 256 MB of estimated payloads. Pin
 
 The encrypted backup mirrors the latest saved index, including deletions. If the main index is unreadable, SmartPaste isolates it and restores the backup. If both are unreadable, the damaged files and encrypted blobs are moved into a `Recovery-…` subfolder. A new library starts paused so you can review your privacy settings first.
 
-Windows only exposes the current clipboard. SmartPaste snapshots each accessible update immediately, releases the clipboard before encoding or saving, and processes snapshots in order. A copy replaced before Windows delivers its notification cannot be recovered by a listener.
+Windows only exposes the current clipboard. SmartPaste snapshots each accessible update immediately, releases the clipboard before encoding or saving, and processes snapshots in order. To limit memory use, a full queue (2,048 pending copies or 256 MB) skips new entries with a notification. A copy replaced before Windows delivers its notification cannot be recovered by a listener.
 
 ## Build and test
 
@@ -58,7 +58,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Windows\build.ps
 The script uses the system .NET Framework compiler and Windows metadata. It creates `dist\SmartPaste-Windows\SmartPaste.exe` and `dist\SmartPaste-Windows.zip`. The default tests use a unique temporary library and leave the clipboard untouched. The executable is unsigned.
 
 - Add `-OcrTest` to recognize a generated image with an installed English Windows OCR language pack. A missing pack is reported as a skip.
-- **Use `-NativeTest` only on a disposable desktop.** It replaces the Windows clipboard with test data and checks native formats, privacy markers, stale writes and a burst of clipboard notifications. The Windows workflow runs both options on a fresh GitHub-hosted runner, including lock contention and automatic rules. It requires an English OCR pack.
+- **Use `-NativeTest` only on a disposable desktop.** It replaces the Windows clipboard with test data and checks native formats, privacy markers, stale writes and a burst of clipboard notifications. The Windows workflow runs both options on a fresh GitHub-hosted runner, including lock contention, automatic rules and live WPF dialogs. It cancels the OCR region selector without capturing the desktop. CI requires an English OCR pack.
 
 ## 简体中文快速上手
 

@@ -19,6 +19,7 @@ namespace SmartPaste
         static extern uint RegisterClipboardFormat(string name);
         [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
         [DllImport("user32.dll")] static extern bool CloseClipboard();
+        [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
 
         static byte[] SampleImage()
         {
@@ -134,7 +135,7 @@ namespace SmartPaste
                     }
 
                     var rule = new Rule { Auto = true, Name = "Auto" };
-                    rule.Steps.Add("decodeBase64");
+                    rule.Steps.Add("unknownTransform"); // Simulate a stale or unavailable rule step.
                     data.Settings.Rules.Add(rule);
                     Publish(h, Board.Formats(Clip.FromText("bad%%%input", "test"), store, false));
                     Until(() => data.History[0].Text == "bad%%%input", "Failed rule retains original");
@@ -155,7 +156,12 @@ namespace SmartPaste
                     Publish(h, Board.Formats(Clip.FromText("after clear", "test"), store, false));
                     Until(() => data.History.Count > 0, "Capture resumes after clearing history");
                     Equal("after clear", data.History.Single().Text, "No delayed resurrection after clear");
+                    uint before = Native.GetClipboardSequenceNumber();
+                    app.Paste(Clip.FromText("password: sample", "test"), false, false);
+                    Pump();
+                    Equal(before, Native.GetClipboardSequenceNumber(), "No protected paste without a target");
                     Console.WriteLine("Native Windows clipboard passed, including 40 consecutive copies, contention, privacy and rules.");
+                    Dialogs(app);
                 }
             }
             finally
@@ -164,6 +170,38 @@ namespace SmartPaste
                 Pump();
                 Directory.Delete(temp, true);
             }
+        }
+
+        // Exercise real dialogs on the disposable runner. Cancel OCR before any screen pixels are read.
+        static void Dialogs(App app)
+        {
+            Ui.Theme(app.Pref);
+            System.Windows.Window dialog = null;
+            uint affinity = 0;
+            bool supported = false;
+            Action close = () => {
+                dialog = app.Windows.Cast<System.Windows.Window>().Single(w => w.IsVisible && !(w is History));
+                supported = GetWindowDisplayAffinity(new WindowInteropHelper(dialog).Handle, out affinity);
+                dialog.Close();
+            };
+            app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, close);
+            app.ShowSettings();
+            Equal(true, dialog is Options && dialog.Owner == null, "Standalone settings");
+            Equal(0, app.Windows.OfType<History>().Count(), "Settings leaves no history window");
+            foreach (bool hide in new[] { true, false })
+            {
+                app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, close);
+                Equal(null, Ocr.Select(hide).GetAwaiter().GetResult(), "Cancel OCR selection");
+                if (supported) Equal(hide, affinity != 0, "OCR overlay display affinity");
+                Console.WriteLine("OCR overlay hide={0}, affinity={1}", hide, supported ? affinity.ToString() : "unavailable");
+            }
+            app.Open(1);
+            app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, close);
+            app.Command(4);
+            Equal(true, dialog is Editor && dialog.Title.Contains("Markdown"), "New Markdown note from Favorites");
+            Equal(2, app.Pref.LastTab, "New note switches to Notes");
+            Equal(0, app.Data.Notes.Count, "No empty note after closing");
+            Console.WriteLine("Windows dialogs passed.");
         }
 
         static void Until(Func<bool> done, string name)

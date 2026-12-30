@@ -198,6 +198,7 @@ namespace SmartPaste
 
         async Task Drain()
         {
+            int batch = 0;
             while (queue.Count != 0)
             {
                 var snapshot = queue.Peek();
@@ -219,7 +220,7 @@ namespace SmartPaste
                 {
                     queue.Dequeue();
                     pendingBytes -= size;
-                    if (queue.Count % 32 == 0) Changed(); // Batch UI refreshes during bursts.
+                    if (++batch % 32 == 0 || queue.Count == 0) Changed();
                 }
             }
         }
@@ -377,6 +378,7 @@ namespace SmartPaste
                     clip.Text = text;
                     if (Data.IsProtected(recognized)) Data.Mask(clip);
                     Changed();
+                    if (stack && clip.IsMasked) return;
                 }
                 if (!copyOnly && Native.External(Native.GetForegroundWindow()) && Native.GetForegroundWindow() != target)
                 {

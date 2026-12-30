@@ -94,6 +94,8 @@ Stack 是一个粘贴队列：连续复制多条内容，再按顺序粘贴到�
 
 ## 安装
 
+**Windows 10/11** 用户请参阅 [Windows 版构建与使用指南](Windows/README.md)。默认快捷键为 **Ctrl+Alt+V**。
+
 ### 下载安装包
 
 1. 打开 [Releases](https://github.com/Linwei-Chen/SmartPaste/releases/latest)，下载 `SmartPaste-1.1.1-macOS.zip`。

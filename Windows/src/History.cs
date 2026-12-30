@@ -383,8 +383,7 @@ namespace SmartPaste
             if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 e.Handled = true;
-                Switch(2);
-                Edit(null);
+                app.Command(4);
                 return;
             }
             if (mode.IsDropDownOpen || filter.IsDropDownOpen || e.OriginalSource is ComboBox ||

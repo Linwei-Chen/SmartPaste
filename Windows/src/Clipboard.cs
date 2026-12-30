@@ -64,15 +64,18 @@ namespace SmartPaste
         // A plain paste must not save a paused copy's rich formats or image to disk.
         public static string PlainText(IntPtr window, Preferences settings)
         {
+            var owner = Native.GetClipboardOwner();
+            var source = Native.ProcessName(owner);
+            if (owner != window && (Classifier.IgnoreApp(source, settings) || Classifier.Listed(source, settings.MaskedApps))) return null;
             if (!OpenClipboard(window)) return null;
+            byte[] bytes;
             try
             {
-                var owner = Native.GetClipboardOwner();
-                var source = Native.ProcessName(owner);
-                if (Private() || (owner != window && (Classifier.IgnoreApp(source, settings) || Classifier.Listed(source, settings.MaskedApps)))) return null;
-                return DecodeText(Read(Unicode, 8000002));
+                if (owner != Native.GetClipboardOwner() || Private()) return null;
+                bytes = Read(Unicode, 8000002);
             }
             finally { CloseClipboard(); }
+            return DecodeText(bytes);
         }
 
         static string DecodeText(byte[] data)
@@ -284,27 +287,34 @@ namespace SmartPaste
         public static bool TryWrite(IntPtr window, Dictionary<uint, byte[]> formats, uint expected, out uint sequence)
         {
             sequence = 0;
-            if (!OpenClipboard(window)) return false;
+            if (Native.GetClipboardSequenceNumber() != expected) return false;
+            // Prepare every handle before taking the lock or clearing any existing data.
+            var pending = new Dictionary<uint, IntPtr>();
             try
             {
-                if (Native.GetClipboardSequenceNumber() != expected || !EmptyClipboard()) return false;
                 foreach (var pair in formats)
                 {
-                    IntPtr memory = GlobalAlloc(2, (UIntPtr)pair.Value.Length);
+                    var memory = GlobalAlloc(2, (UIntPtr)pair.Value.Length);
                     if (memory == IntPtr.Zero) throw new OutOfMemoryException();
-                    try
-                    {
-                        IntPtr p = GlobalLock(memory);
-                        if (p == IntPtr.Zero) throw new OutOfMemoryException();
-                        try { Marshal.Copy(pair.Value, 0, p, pair.Value.Length); }
-                        finally { GlobalUnlock(memory); }
-                        if (SetClipboardData(pair.Key, memory) == IntPtr.Zero) throw new Win32Exception();
-                        memory = IntPtr.Zero; // Ownership passed to Windows.
-                    }
-                    finally { if (memory != IntPtr.Zero) GlobalFree(memory); }
+                    pending.Add(pair.Key, memory);
+                    var ptr = GlobalLock(memory);
+                    if (ptr == IntPtr.Zero) throw new OutOfMemoryException();
+                    try { Marshal.Copy(pair.Value, 0, ptr, pair.Value.Length); }
+                    finally { GlobalUnlock(memory); }
                 }
+                if (!OpenClipboard(window)) return false;
+                try
+                {
+                    if (Native.GetClipboardSequenceNumber() != expected || !EmptyClipboard()) return false;
+                    foreach (var format in formats.Keys)
+                    {
+                        if (SetClipboardData(format, pending[format]) == IntPtr.Zero) throw new Win32Exception();
+                        pending.Remove(format); // Ownership passed to Windows.
+                    }
+                }
+                finally { CloseClipboard(); }
             }
-            finally { CloseClipboard(); }
+            finally { foreach (var memory in pending.Values) GlobalFree(memory); }
             // Closing publishes synthesized formats and may advance the sequence again.
             sequence = Native.GetClipboardSequenceNumber();
             if (Native.GetClipboardOwner() == window) return true;

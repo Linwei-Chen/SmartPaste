@@ -80,6 +80,13 @@ namespace SmartPaste
             return Text == item.Text && (Kind == item.Kind || IsMasked || item.IsMasked);
         }
 
+        public bool SharesContent(Clip item)
+        {
+            if (Same(item)) return true;
+            return Png == null && item.Png == null && Files == null && item.Files == null &&
+                (Text == item.Original || Original == item.Text || (Original != null && Original == item.Original));
+        }
+
         public string Title()
         {
             if (IsMasked) return "••••••••";
@@ -140,12 +147,12 @@ namespace SmartPaste
         public void Mask(Clip item)
         {
             item.Mask();
-            foreach (var c in All().Where(c => c.Same(item))) c.Mask();
+            foreach (var c in All().Where(c => c.SharesContent(item))) c.Mask();
         }
 
         public bool IsProtected(Clip item)
         {
-            return item.IsMasked || All().Any(c => c.IsMasked && c.Same(item));
+            return item.IsMasked || All().Any(c => c.IsMasked && c.SharesContent(item));
         }
 
         public void Enqueue(Clip item)

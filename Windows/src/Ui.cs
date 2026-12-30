@@ -160,6 +160,7 @@ namespace SmartPaste
         public static Window QuickBar(App app)
         {
             var win = new Ui(app, "SmartPaste", 255, 43) { Topmost = true, ShowActivated = false, WindowStyle = WindowStyle.None,
+                SizeToContent = SizeToContent.WidthAndHeight,
                 ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.Manual, Top = SystemParameters.WorkArea.Top + 8,
                 Left = SystemParameters.WorkArea.Width / 2 - 128 };
             var panel = Row(Glyph("\uE700"), Button(T("History", "历史"), () => app.Open(0)),
