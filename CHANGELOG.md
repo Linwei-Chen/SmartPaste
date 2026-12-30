@@ -2,7 +2,9 @@
 
 All notable changes to **SmartPaste** are documented here. This project follows [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [1.1.1-windows] — 2026-12-31
+
+### Added
 
 - Added a portable Windows tray app with local clipboard history, search, transforms, favorites, notes, sequential paste, Windows OCR and support for English and Simplified Chinese. See the [Windows guide](Windows/README.md).
 

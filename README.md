@@ -94,7 +94,7 @@ The Settings hub has 13 dedicated sections covering general behavior, appearance
 
 ## Install
 
-**Windows 10/11** users can [build and run the native Windows version](Windows/README.md). Its default shortcut is **Ctrl+Alt+V**.
+**Windows 10/11** users can download the portable [SmartPaste for Windows build](https://github.com/Linwei-Chen/SmartPaste/releases/tag/v1.1.1-windows) (unzip and run `SmartPaste.exe`, no installation required), or see the [Windows guide](Windows/README.md) to build from source. Its default shortcut is **Ctrl+Alt+V**.
 
 ### Download the app
 
