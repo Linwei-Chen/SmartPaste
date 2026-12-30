@@ -26,8 +26,8 @@ namespace SmartPaste
             : base(app, tab == 2 ? T("Markdown note", "Markdown 笔记") : tab == 1 ? T("Favorite", "收藏") : T("Preview", "预览"), 680, 530, owner)
         {
             if (item != null && item.IsMasked) throw new InvalidOperationException("Protected item");
-            clip = item ?? new Clip { Folder = folder, Source = "SmartPaste" };
             note = tab == 2;
+            clip = item ?? new Clip { Folder = folder, Source = "SmartPaste", Kind = note ? "Markdown" : "Text" };
             snippet = tab == 1 && clip.Files == null && clip.Png == null;
             var panel = new DockPanel { Margin = new Thickness(14) };
             Content = panel;
@@ -109,7 +109,7 @@ namespace SmartPaste
 
         void Count()
         {
-            stats.Text = string.Format(T("{0:N0} characters    {1:N0} words    {2:N0} lines", "{0:N0} 字符    {1:N0} 词    {2:N0} 行"),
+            stats.Text = string.Format(T("Characters  {0:N0}    Words  {1:N0}    Lines  {2:N0}", "{0:N0} 字符    {1:N0} 词    {2:N0} 行"),
                 editor.Text.Length, Regex.Matches(editor.Text, @"\S+").Count, editor.Text.Count(c => c == '\n') + 1) +
                 (note ? T("    ·    Autosave", "    ·    自动保存") : "");
         }
@@ -154,7 +154,10 @@ namespace SmartPaste
             int start = editor.GetCharacterIndexFromLineIndex(editor.GetLineIndexFromCharacterIndex(editor.CaretIndex));
             string line = editor.Text.Substring(start);
             string mark = line.StartsWith("- [ ] ") ? "- [x] " : "- [ ] ";
-            editor.Select(start, Regex.IsMatch(line, @"^- \[[ xX]\] ") ? 6 : 0); editor.SelectedText = mark; editor.Focus();
+            editor.Select(start, Regex.IsMatch(line, @"^- \[[ xX]\] ") ? 6 : 0);
+            editor.SelectedText = mark;
+            editor.Select(start + mark.Length, 0);
+            editor.Focus();
         }
 
         void SaveSnippet()
