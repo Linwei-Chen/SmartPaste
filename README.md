@@ -98,7 +98,7 @@ The Settings hub has 13 dedicated sections covering general behavior, appearance
 
 ### Download the app
 
-1. Open [Releases](https://github.com/Linwei-Chen/SmartPaste/releases/latest) and download `SmartPaste-1.1.0-macOS.zip`.
+1. Open [Releases](https://github.com/Linwei-Chen/SmartPaste/releases/latest) and download `SmartPaste-1.1.1-macOS.zip`.
 2. Unzip it and move `SmartPaste.app` to `/Applications`.
 3. On first launch, if macOS warns that the app is from an unidentified developer (the open-source build is not notarized), right-click `SmartPaste.app` → **Open**, or run:
 
@@ -130,9 +130,10 @@ The Settings hub has 13 dedicated sections covering general behavior, appearance
 | New note | ⌥⌘X |
 | Delete selected item | ⌘⌫ |
 | Pin popup | ⌥⌘P |
-| Open popup (double-tap ⌘) | ⌘⌘ |
 
 Inside the popup: type to search · ↑↓ move · Enter paste · ⇧Enter plain-text paste · 1–9 / ⌘1–9 paste nth item · Shift (with list focus) or right-click preview · Space preview · ⌘F search · ⌘⌫ delete · ⌥⌘C favorite · ⌥⌘P pin · ⌥⌘Space preview · ⌘, settings · Esc / X close · Tab / ⇧Tab jump 8 rows · ⌘←/→ switch tabs · ⇧←/→ change filter.
+
+Optionally, a double-tap modifier gesture (off by default) can also open the popup in **Settings → Shortcuts → Gestures**.
 
 All global actions are configurable in **Settings → Shortcuts** — click a shortcut button, then press the new combination (Esc cancels, Delete clears). Changes take effect immediately and replace the old binding everywhere. Extra bindable actions include **Open Favorites**, **Open Notes**, **Toggle Quick Bar** and **Pause / resume capture**. Folder shortcuts are set by right-clicking a folder tab; custom transform shortcuts are configured under Transforms & Rules.
 

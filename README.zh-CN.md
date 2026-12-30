@@ -96,7 +96,7 @@ Stack 是一个粘贴队列：连续复制多条内容，再按顺序粘贴到�
 
 ### 下载安装包
 
-1. 打开 [Releases](https://github.com/Linwei-Chen/SmartPaste/releases/latest)，下载 `SmartPaste-1.1.0-macOS.zip`。
+1. 打开 [Releases](https://github.com/Linwei-Chen/SmartPaste/releases/latest)，下载 `SmartPaste-1.1.1-macOS.zip`。
 2. 解压后把 `SmartPaste.app` 拖到 `/Applications`。
 3. 首次打开时如果 macOS 提示“无法验证开发者”（开源构建未经过 Apple 公证），请右键 `SmartPaste.app` → **打开**，或执行：
 
@@ -128,9 +128,10 @@ Stack 是一个粘贴队列：连续复制多条内容，再按顺序粘贴到�
 | 新建笔记 | ⌥⌘X |
 | 删除选中项 | ⌘⌫ |
 | 固定弹窗 | ⌥⌘P |
-| 双击 ⌘ 打开弹窗 | ⌘⌘ |
 
 弹窗内：直接键入搜索 · ↑↓ 移动 · Enter 粘贴 · ⇧Enter 纯文本粘贴 · 1–9 / ⌘1–9 粘贴第 N 项 · Shift（列表焦点时）或右键预览 · 空格预览 · ⌘F 搜索 · ⌘⌫ 删除 · ⌥⌘C 收藏 · ⌥⌘P 固定 · ⌥⌘Space 预览 · ⌘, 打开设置 · Esc / X 关闭 · Tab / ⇧Tab 跳 8 行 · ⌘←/→ 切换标签 · ⇧←/→ 切换筛选。
+
+另外，**设置 → 快捷键 → 手势** 中提供了可选的双击修饰键打开弹窗手势（默认关闭）。
 
 全部全局动作都可以在 **设置 → 快捷键** 中自定义：点击快捷键按钮后按下新的组合键（Esc 取消，Delete 清空），修改立即生效并替换旧按键。除常用动作外，还可以为 **打开收藏页**、**打开笔记页**、**显示/隐藏悬浮球**、**暂停/恢复剪贴板记录** 绑定快捷键。文件夹快捷键可在弹窗中右键文件夹标签设置；自定义变换快捷键在“变换与规则”中配置。
 

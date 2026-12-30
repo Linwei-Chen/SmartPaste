@@ -547,6 +547,7 @@ func registerStorageEngineTests() {
         t.equal(settings.bool(.showQuickBar), false)
         t.equal(settings.string(.popupInitialTab), "history")
         t.equal(settings.string(.popupLastTab), "history")
+        t.equal(settings.string(.doubleTapModifier), "off")
 
         settings.set(.showMenuIcon, false)
         t.equal(settings.bool(.showMenuIcon), false)

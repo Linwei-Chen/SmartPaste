@@ -121,7 +121,7 @@ final class GuideWindowController: InfoWindowController {
 # SmartPaste Guide
 
 ## Opening the popup
-- Press ⌥⌘V to open clipboard history. Hold the shortcut (with "Hold mode" enabled) or double-tap ⌘ to open a hold-and-release picker.
+- Press ⌥⌘V to open clipboard history. Hold the shortcut (with "Hold mode" enabled) or enable the optional double-tap modifier gesture in Settings → Shortcuts.
 - Type to search. Use ↑/↓ to move, Enter to paste, ⇧Enter to paste as plain text, Shift or right-click to preview, Esc to close.
 - Press 1–9 to paste one of the first nine items directly.
 - Press Tab / ⇧Tab to jump down / up eight rows, ⌘← / ⌘→ to switch tabs, Shift← / Shift→ to cycle content filters.
@@ -159,7 +159,7 @@ final class GuideWindowController: InfoWindowController {
 # SmartPaste 使用指南
 
 ## 打开弹窗
-- 按 ⌥⌘V 打开剪贴板历史。开启“长按模式”后按住快捷键松开即可粘贴，也可以双击 ⌘ 进入按住选择模式。
+- 按 ⌥⌘V 打开剪贴板历史。开启“长按模式”后按住快捷键松开即可粘贴；也可以在 设置 → 快捷键 → 手势 中开启可选的双击修饰键手势。
 - 直接输入即可搜索；↑/↓ 移动，Enter 粘贴，⇧Enter 纯文本粘贴，Shift 或右键预览，Esc 关闭。
 - 按 1–9 可直接粘贴前九项。
 - Tab / ⇧Tab 向下 / 向上跳 8 行，⌘← / ⌘→ 切换标签，Shift← / Shift→ 切换内容筛选。

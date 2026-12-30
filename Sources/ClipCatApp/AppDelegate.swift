@@ -694,7 +694,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyCenterDelegate {
     }
 
     func checkForUpdates() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.1"
         let alert = NSAlert()
         alert.messageText = L("SmartPaste \(version)", "SmartPaste \(version)")
         alert.informativeText = L("You are running the latest version. SmartPaste has no built-in auto-updater — new releases are published on the project's source code page.",

@@ -125,6 +125,10 @@ final class HotkeyCenter {
         let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.keyUp.rawValue)
             | (1 << CGEventType.flagsChanged.rawValue)
+            | (1 << CGEventType.leftMouseDown.rawValue)
+            | (1 << CGEventType.rightMouseDown.rawValue)
+            | (1 << CGEventType.otherMouseDown.rawValue)
+            | (1 << CGEventType.scrollWheel.rawValue)
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -180,6 +184,10 @@ final class HotkeyCenter {
             return handleKeyDown(event) ? nil : Unmanaged.passUnretained(event)
         case .keyUp:
             return handleKeyUp(event) ? nil : Unmanaged.passUnretained(event)
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
+            // Mouse chords such as ⌘-click or ⌘-scroll must not leave a modifier-only double-tap pending.
+            noteNonModifierKeyDown()
+            return Unmanaged.passUnretained(event)
         default:
             return Unmanaged.passUnretained(event)
         }
@@ -288,6 +296,11 @@ final class HotkeyCenter {
     private func modifierPressed(_ name: String, now: CFTimeInterval) {
         cancelDoubleTapTimer()
         doubleTapCandidate = nil
+        if NSEvent.pressedMouseButtons != 0 {
+            pendingTapModifier = nil
+            firstPressModifier = nil
+            return
+        }
         if let pending = pendingTapModifier, pending == name, now - pendingTapTime < doubleTapThreshold, chordModifier == nil {
             pendingTapModifier = nil
             // Delay opening until we know this press is not the modifier of a chord like ⌘V.
@@ -314,6 +327,13 @@ final class HotkeyCenter {
     }
 
     private func modifierReleased(_ name: String, now: CFTimeInterval) {
+        if NSEvent.pressedMouseButtons != 0 {
+            if doubleTapCandidate == name { cancelDoubleTapTimer() }
+            doubleTapCandidate = nil
+            pendingTapModifier = nil
+            firstPressModifier = nil
+            return
+        }
         if doubleTapCandidate == name {
             cancelDoubleTapTimer()
             doubleTapCandidate = nil
