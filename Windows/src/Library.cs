@@ -18,7 +18,7 @@ namespace SmartPaste
         public int Limit = 200, Days, Megabytes = 256, Theme, Language, Search, Position, Scale = 100;
         public bool Deduplicate = true, SaveText = true, SaveImages = true, SaveFiles = true;
         public bool PrivateWindows = true, Paused, QuickBar, Compact, OnlyListed, SkipCards, FixOcr;
-        public string Apps = "", IgnorePattern = "", OcrLanguage = "", LastFolder = "";
+        public string Apps = "", MaskedApps = "", IgnorePattern = "", OcrLanguage = "", LastFolder = "";
         public int LastTab;
         public bool RememberPage;
         public int OpeningTab { get { return RememberPage && LastTab >= 0 && LastTab <= 3 ? LastTab : 0; } }
@@ -156,7 +156,8 @@ namespace SmartPaste
         public void Add(Clip item, bool collect)
         {
             if (Settings.SkipCards && item.Kind == "Card") return;
-            if (IsProtected(item)) item.Mask();
+            if (item.IsMasked) Mask(item);
+            else if (IsProtected(item)) item.Mask();
             var old = Settings.Deduplicate ? History.FirstOrDefault(c => c.Same(item)) : null;
             if (old != null)
             {
@@ -221,14 +222,16 @@ namespace SmartPaste
         public Library Load()
         {
             Recovered = Rebuilt = false;
-            if (!File.Exists(index) && !File.Exists(backup)) return new Library();
+            if (!File.Exists(index) && !File.Exists(backup) &&
+                !Directory.EnumerateFiles(directory, "*.blob").Any(p => Valid(Path.GetFileNameWithoutExtension(p))))
+                return new Library();
             var data = TryLoad(index);
             if (data != null) return data;
 
             // Never overwrite an unreadable index or prune the only copy of its blobs.
             data = TryLoad(backup);
             string recovery = Path.Combine(directory, "Recovery-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(recovery);
+            if (File.Exists(index) || data == null) Directory.CreateDirectory(recovery);
             if (File.Exists(index)) File.Move(index, Path.Combine(recovery, "library.dat"));
             if (data == null)
             {
@@ -251,6 +254,7 @@ namespace SmartPaste
             catch (CryptographicException) { return null; }
             catch (InvalidDataException) { return null; }
             catch (SerializationException) { return null; }
+            catch (EndOfStreamException) { return null; }
             catch (XmlException) { return null; }
             // Access errors and future formats must propagate without moving user data.
         }
@@ -266,11 +270,13 @@ namespace SmartPaste
                 if (data.Version != 1) throw new NotSupportedException("Unsupported library version");
                 var p = data.Settings;
                 if (p == null || p.Hotkeys == null || p.Hotkeys.Length != Hotkeys.Names().Length || p.Rules == null ||
+                    p.Apps == null || p.IgnorePattern == null || p.Rules.Any(r => r == null) ||
                     p.Days < 0 || p.Days > 36500 || p.Limit < 1 || p.Scale < 100 || p.Scale > 175 ||
                     data.History == null || data.Favorites == null || data.Notes == null || data.Folders == null ||
                     data.Stack == null || data.Stack.Items == null || data.Saved == null ||
                     data.Saved.Any(s => s == null || s.Items == null) || data.All().Any(c => c == null))
                     throw new InvalidDataException();
+                p.MaskedApps = p.MaskedApps ?? ""; // Absent in older libraries.
                 data.Trim(DateTime.UtcNow);
                 return data;
             }

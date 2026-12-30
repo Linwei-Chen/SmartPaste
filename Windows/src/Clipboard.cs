@@ -68,7 +68,8 @@ namespace SmartPaste
             try
             {
                 var owner = Native.GetClipboardOwner();
-                if (Private() || (owner != window && Classifier.IgnoreApp(Native.ProcessName(owner), settings))) return null;
+                var source = Native.ProcessName(owner);
+                if (Private() || (owner != window && (Classifier.IgnoreApp(source, settings) || Classifier.Listed(source, settings.MaskedApps)))) return null;
                 return DecodeText(Read(Unicode, 8000002));
             }
             finally { CloseClipboard(); }
@@ -105,7 +106,7 @@ namespace SmartPaste
             internal string Source;
             internal uint Sequence;
             internal int Generation;
-            internal bool Collect;
+            internal bool Collect, Masked;
             internal DateTime Time = DateTime.UtcNow;
             internal string[] Files;
             internal BitmapSource Pixels;
@@ -124,7 +125,7 @@ namespace SmartPaste
             // Invoked by a serial worker, after releasing the clipboard.
             internal Clip Prepare(Store store, string ignorePattern, bool skipCards)
             {
-                var c = new Clip { Source = Source, Time = Time };
+                var c = new Clip { Source = Source, Time = Time, Masked = Masked };
                 if (Files != null)
                 {
                     c.Files = Files;
@@ -157,8 +158,8 @@ namespace SmartPaste
                     if (c.Kind == "Text" && (Html != null || Rtf != null)) c.Kind = "Rich text";
                 }
                 if (c.Excluded(ignorePattern, skipCards)) return null;
-                if (c.IsMasked) { c.Mask(); return c; }
                 c.Png = store.Put(Png);
+                if (c.IsMasked) { c.Mask(); c.Bytes = Png == null ? 0 : Png.Length; return c; }
                 c.Html = store.Put(Html);
                 c.Rtf = store.Put(Rtf);
                 c.Bytes = (Png == null ? 0 : Png.Length) + (Rtf == null ? 0 : Rtf.Length) + (Html == null ? 0 : Html.Length);
@@ -175,12 +176,13 @@ namespace SmartPaste
             if (source == "") source = front;
             if (Classifier.IgnoreApp(source, settings) || Classifier.PasswordManager(front) ||
                 (!settings.OnlyListed && Classifier.IgnoreApp(front, settings))) return true;
+            bool masked = Classifier.Listed(source, settings.MaskedApps) || Classifier.Listed(front, settings.MaskedApps);
             if (!OpenClipboard(window)) return false;
             try
             {
                 if (Native.GetClipboardSequenceNumber() != expected) return false;
                 if (Private()) return true;
-                var data = new Snapshot { Source = source };
+                var data = new Snapshot { Source = source, Masked = masked };
                 if (IsClipboardFormatAvailable(Drop))
                 {
                     if (!settings.SaveFiles || (data.Files = Paths()) == null) return true;

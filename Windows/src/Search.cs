@@ -15,12 +15,15 @@ namespace SmartPaste
             return Regex.IsMatch(name ?? "", @"^(1password|bitwarden|keepass|keepassxc|keeweb|dashlane|lastpass|proton[ .-]?pass|enpass|nordpass|roboform|keeper|safeincloud)(?:$|[ ._-])", RegexOptions.IgnoreCase);
         }
 
+        public static bool Listed(string name, string apps)
+        {
+            return !string.IsNullOrEmpty(apps) && apps.Split(',', ';', '\n').Any(app => app.Trim().Length > 0 &&
+                string.Equals(Regex.Replace(app.Trim(), @"(?i)\.exe$", ""), name, StringComparison.OrdinalIgnoreCase));
+        }
+
         public static bool IgnoreApp(string name, Preferences p)
         {
-            if (PasswordManager(name)) return true;
-            bool listed = p.Apps.Split(',', ';', '\n').Any(app => app.Trim().Length > 0 &&
-                string.Equals(Regex.Replace(app.Trim(), @"(?i)\.exe$", ""), name, StringComparison.OrdinalIgnoreCase));
-            return p.OnlyListed != listed;
+            return PasswordManager(name) || p.OnlyListed != Listed(name, p.Apps);
         }
 
         public static string FileKind(string path)

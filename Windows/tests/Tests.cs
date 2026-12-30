@@ -120,6 +120,10 @@ namespace SmartPaste
             Equal("Password", secret.Kind, "Password label");
             Equal("Password", Classifier.Classify("密码：示例"), "Chinese password label");
             Equal("Text", Classifier.Classify("Password reset instructions"), "Password prose");
+            Equal("Password", Classifier.Classify("{\"password\":\"sample\"}"), "JSON password");
+            Equal(true, Classifier.Listed("Sample", "other, sample.exe"), "Sensitive app list");
+            Equal(false, Classifier.Listed("SampleApp", "sample"), "App name exact match");
+            Equal(false, Classifier.Listed("Sample", null), "Older settings");
             Equal(true, card.Masked && secret.Masked, "Persist protection");
             Equal(false, card.Title().Contains("41"), "Masked title");
             Equal(false, new Rule { Auto = true }.Matches(card), "Do not transform masked content");
@@ -151,11 +155,22 @@ namespace SmartPaste
             try
             {
                 var store = new Store(temp);
+                data.Settings.MaskedApps = "PrivateApp";
+                var snapshot = new Board.Snapshot { Source = "PrivateApp", Masked = true,
+                    Text = Encoding.Unicode.GetBytes("sample"), Html = Encoding.UTF8.GetBytes("secret") };
+                data.Favorites.Add(Clip.FromText("sample", "Other"));
+                data.Add(snapshot.Prepare(store, "", false), true);
+                Equal(true, data.Favorites.Last().IsMasked, "Mask an existing duplicate from another app");
+                Equal(0, Directory.GetFiles(temp, "*.blob").Length, "No protected rich format written");
+                snapshot.Source = "Figma";
+                snapshot.Text = Encoding.Unicode.GetBytes(number);
+                Equal(null, snapshot.Prepare(store, "", true), "Ignore cards before writing rich formats");
                 var legacy = new Clip { Text = "legacy", Original = number };
                 data.History.Add(legacy);
                 store.Save(data);
                 var loaded = store.Load();
                 Equal(true, loaded.All().All(c => c.IsMasked), "Masked on disk and old originals protected");
+                Equal("PrivateApp", loaded.Settings.MaskedApps, "Sensitive app settings restored");
                 Equal(true, loaded.History.Any(c => c.Text == number), "Card available for explicit paste");
                 Equal(false, store.Recovered, "Healthy startup");
 
@@ -184,6 +199,12 @@ namespace SmartPaste
                 store.Save(fresh);
                 Equal(1, Directory.GetFiles(temp, "*.blob", SearchOption.AllDirectories).Length, "Keep orphaned blobs in quarantine");
                 Equal(true, store.Load().Settings.Paused, "Rebuilt index survives restart");
+                File.Delete(path);
+                File.Delete(backup);
+                store.Put(Encoding.UTF8.GetBytes("orphan"));
+                fresh = store.Load();
+                Equal(true, store.Rebuilt && fresh.Settings.Paused, "Missing indexes with encrypted payloads");
+                Equal(2, Directory.GetFiles(temp, "*.blob", SearchOption.AllDirectories).Length, "Preserve orphaned payloads");
                 fresh.Version++;
                 store.Save(fresh);
                 bool unsupported = false;

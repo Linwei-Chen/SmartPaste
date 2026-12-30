@@ -53,10 +53,8 @@ namespace SmartPaste
             var actions = Add(panel, new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 7, 0, 0) }, Dock.Bottom);
             if (snippet) Add(actions, Button(T("Save snippet", "保存片段"), SaveSnippet));
             if (!note) Add(actions, Button(T("Save as note", "存为笔记"), () => {
-                if (editor.Text.Length == 0) return;
-                var noteClip = SmartPaste.Clip.FromText(editor.Text, "SmartPaste");
-                if (Data.IsProtected(noteClip)) { stats.Text = T("Protected content", "内容已掩码"); return; }
-                Data.Notes.Insert(0, noteClip); app.Changed(); Close();
+                if (editor.Text.Length == 0 || ProtectedText()) return;
+                Data.Notes.Insert(0, SmartPaste.Clip.FromText(editor.Text, "SmartPaste")); app.Changed(); Close();
             }));
             Add(actions, Button(T("Export", "导出"), Export));
             Add(actions, Button(T("Split…", "拆分…"), Split));
@@ -84,6 +82,10 @@ namespace SmartPaste
                 app.Changed();
             };
             Loaded += (s, e) => { editor.Focus(); if (note) editor.CaretIndex = editor.Text.Length; };
+            Closed += (s, e) => {
+                if (note && clip.Text != initial && (Classifier.SensitiveKind(clip.Text) != null || Data.IsProtected(clip)))
+                { Data.Mask(clip); app.Changed(); }
+            };
             PreviewKeyDown += (s, e) => {
                 if (Keyboard.Modifiers != ModifierKeys.Control) return;
                 if (e.Key == Key.F) { bar.Visibility = Visibility.Visible; find.Focus(); e.Handled = true; }
@@ -158,7 +160,7 @@ namespace SmartPaste
         void SaveSnippet()
         {
             if (editor.Text.Length == 0) return;
-            if (Data.IsProtected(SmartPaste.Clip.FromText(editor.Text, "SmartPaste"))) { stats.Text = T("Protected content", "内容已掩码"); return; }
+            if (ProtectedText()) return;
             if (initial != editor.Text)
             {
                 clip.Text = editor.Text; clip.Kind = Classifier.Classify(clip.Text);
@@ -178,6 +180,7 @@ namespace SmartPaste
 
         void Export()
         {
+            if (ProtectedText()) return;
             bool png = clip.Png != null && editor.Text.Length == 0;
             var dialog = new SaveFileDialog { Filter = png ? "PNG|*.png" : "Markdown|*.md|Text|*.txt", FileName = "SmartPaste" };
             if (dialog.ShowDialog(this) != true) return;
@@ -189,8 +192,16 @@ namespace SmartPaste
             catch (Exception) { stats.Text = T("Could not save this file.", "无法保存文件。"); }
         }
 
+        bool ProtectedText()
+        {
+            if (!Data.IsProtected(SmartPaste.Clip.FromText(editor.Text, "SmartPaste"))) return false;
+            stats.Text = T("Protected content", "内容已掩码");
+            return true;
+        }
+
         void Split()
         {
+            if (ProtectedText()) return;
             var menu = new ContextMenu();
             var names = T("Cells (TSV)|Lines|Comma|Semicolon|Period|Dash|Tab|Space|Custom",
                 "表格单元格|行|逗号|分号|句号|破折号|制表符|空格|自定义").Split('|');

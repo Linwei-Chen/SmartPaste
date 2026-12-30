@@ -15,11 +15,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Build and test Windows clipboard and OCR
         shell: powershell
         run: .\Windows\build.ps1 -Test -NativeTest -OcrTest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SmartPaste-Windows
           path: dist/SmartPaste-Windows/

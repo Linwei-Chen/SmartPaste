@@ -349,7 +349,7 @@ namespace SmartPaste
                 var item = new MenuItem { Header = label };
                 item.Click += (s, e) => action(); menu.Items.Add(item);
             };
-            add(T("Paste plain text     Shift+Enter", "粘贴纯文本     Shift+Enter"), () => Use(c, true));
+            if (tab != 3 || !c.IsMasked) add(T("Paste plain text     Shift+Enter", "粘贴纯文本     Shift+Enter"), () => Use(c, true));
             if (tab == 0) add(c.Pinned ? T("Unpin", "取消置顶") : T("Pin to top", "置顶"), () => { c.Pinned = !c.Pinned; app.Changed(); });
             if (c.IsMasked)
             {
@@ -359,7 +359,7 @@ namespace SmartPaste
             }
             if (tab == 0) add(T("Mask permanently", "永久掩码"), () => {
                 if (Confirm(T("Hide this content and matching saved copies permanently?", "永久隐藏此内容及已保存的相同副本？")))
-                { Data.Mask(c); app.Changed(); }
+                { Data.Mask(c); app.Changed(); app.Save(); }
             });
             var saved = Data.Favorites.FirstOrDefault(f => f.Same(c));
             add(saved == null ? T("Favorite     Ctrl+D", "收藏     Ctrl+D") : T("Unfavorite     Ctrl+D", "取消收藏     Ctrl+D"),

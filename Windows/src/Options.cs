@@ -74,6 +74,8 @@ namespace SmartPaste
             var only = Add(privacy, Check(T("Only record from the listed apps", "仅记录下列应用"), Pref.OnlyListed));
             Add(privacy, Label(T("App list (ignored by default). Separate names with commas.", "应用列表（默认忽略），用英文逗号分隔进程名。"))).Margin = new Thickness(0, 14, 0, 6);
             var apps = Add(privacy, Field(Pref.Apps, "Apps"));
+            Add(privacy, Label(T("Always mask copies from these apps (comma-separated)", "始终掩码这些应用的复制内容（用英文逗号分隔）"))).Margin = new Thickness(0, 14, 0, 6);
+            var masked = Add(privacy, Field(Pref.MaskedApps, "Masked apps"));
             Add(privacy, Label(T("Skip matching text (regular expression)", "忽略匹配的文本（正则表达式）"))).Margin = new Thickness(0, 14, 0, 6);
             var ignore = Add(privacy, Field(Pref.IgnorePattern, "Ignore regex"));
             Add(privacy, Label(T("Windows privacy markers and known password managers are skipped. History is encrypted for your Windows account in %LOCALAPPDATA%\\SmartPaste.",
@@ -129,7 +131,7 @@ namespace SmartPaste
                 Pref.Limit = limit; Pref.Days = age; Pref.Megabytes = budget; Pref.Deduplicate = dedupe.IsChecked == true;
                 Pref.SaveText = text.IsChecked == true; Pref.SaveImages = images.IsChecked == true; Pref.SaveFiles = files.IsChecked == true;
                 Pref.PrivateWindows = hide.IsChecked == true; Pref.SkipCards = cards.IsChecked == true; Pref.OnlyListed = only.IsChecked == true;
-                Pref.Apps = apps.Text; Pref.IgnorePattern = ignore.Text; Pref.Rules = rules;
+                Pref.Apps = apps.Text; Pref.MaskedApps = masked.Text; Pref.IgnorePattern = ignore.Text; Pref.Rules = rules;
                 Pref.OcrLanguage = languages[ocr.SelectedIndex]; Pref.FixOcr = fix.IsChecked == true;
                 Pref.RememberPage = remember.IsChecked == true;
                 Pref.QuickBar = quick.IsChecked == true; Pref.Compact = compact.IsChecked == true;

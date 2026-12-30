@@ -66,7 +66,7 @@ namespace SmartPaste
             }
         }
 
-        public static byte[] Select(bool privateWindows)
+        public static async Task<byte[]> Select(bool privateWindows)
         {
             var canvas = new Canvas { Background = new SolidColorBrush(Color.FromArgb(72, 0, 0, 0)) };
             var box = new Rectangle { Stroke = Brushes.White, StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromArgb(36, 80, 165, 255)) };
@@ -97,7 +97,7 @@ namespace SmartPaste
                 overlay.DialogResult = r.Width >= 5 && r.Height >= 5;
             };
             if (overlay.ShowDialog() != true) return null;
-            System.Threading.Thread.Sleep(80); // Let DWM remove the selection overlay.
+            await Task.Delay(80); // Let DWM remove the selection overlay.
             using (var bitmap = new Drawing.Bitmap((int)(b.X - a.X), (int)(b.Y - a.Y)))
             using (var g = Drawing.Graphics.FromImage(bitmap))
             using (var stream = new MemoryStream())

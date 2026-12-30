@@ -17,6 +17,8 @@ namespace SmartPaste
     {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern uint RegisterClipboardFormat(string name);
+        [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
+        [DllImport("user32.dll")] static extern bool CloseClipboard();
 
         static byte[] SampleImage()
         {
@@ -43,6 +45,8 @@ namespace SmartPaste
             if (!task.Wait(TimeSpan.FromSeconds(40))) throw new TimeoutException("Windows OCR");
             if (task.Result == null)
             {
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                    throw new InvalidOperationException("The runner needs an English OCR pack.");
                 Console.WriteLine("::warning::Windows OCR check skipped. No English OCR pack installed.");
                 return;
             }
@@ -109,12 +113,49 @@ namespace SmartPaste
                         Publish(h, Board.Formats(Clip.FromText("burst " + i, "test"), store, false));
                         Pump(); // Dispatch the notification without waiting for storage or a debounce timer.
                     }
-                    var watch = Stopwatch.StartNew();
-                    while (data.Stack.Items.Count < 40 && watch.ElapsedMilliseconds < 5000) { Pump(); Thread.Sleep(5); }
+                    Until(() => data.Stack.Items.Count >= 40, "Clipboard burst");
                     var expected = Enumerable.Range(0, 40).Select(i => "burst " + i);
                     Equal(true, expected.SequenceEqual(data.Stack.Items.Select(c => c.Text)), "All delivered notifications retained in order");
                     Equal(true, expected.Reverse().SequenceEqual(data.History.Select(c => c.Text)), "Newest entry first");
-                    Console.WriteLine("Native Windows clipboard passed, including 40 consecutive copies.");
+                    app.Collect = false;
+                    Publish(h, Board.Formats(Clip.FromText("busy", "test"), store, false));
+                    // Hold another thread's lock while the listener receives the update.
+                    using (var locked = new ManualResetEventSlim())
+                    {
+                        var holder = Task.Run(() => {
+                            if (!OpenClipboard(IntPtr.Zero)) throw new InvalidOperationException("Test clipboard lock");
+                            try { locked.Set(); Thread.Sleep(450); }
+                            finally { CloseClipboard(); }
+                        });
+                        if (!locked.Wait(2000)) throw new TimeoutException("Clipboard lock");
+                        Until(() => holder.IsCompleted, "Release lock");
+                        holder.GetAwaiter().GetResult();
+                        Until(() => data.History[0].Text == "busy", "Retry after lock contention");
+                    }
+
+                    var rule = new Rule { Auto = true, Name = "Auto" };
+                    rule.Steps.Add("decodeBase64");
+                    data.Settings.Rules.Add(rule);
+                    Publish(h, Board.Formats(Clip.FromText("bad%%%input", "test"), store, false));
+                    Until(() => data.History[0].Text == "bad%%%input", "Failed rule retains original");
+                    rule.Steps[0] = "upper";
+                    Publish(h, Board.Formats(Clip.FromText("change", "test"), store, false));
+                    Until(() => data.History[0].Text == "CHANGE", "Auto rule");
+                    Equal("change", data.History[0].Original, "Keep original for plain paste");
+                    Equal("CHANGE", Read(h, store).Text, "Auto rule applied to clipboard");
+                    data.Settings.MaskedApps = Process.GetCurrentProcess().ProcessName;
+                    Publish(h, Board.Formats(Clip.FromText("hidden", "test"), store, false));
+                    Until(() => data.History[0].Text == "hidden", "Sensitive application");
+                    Equal(true, data.History[0].IsMasked, "App mask prevents automatic rules");
+                    Equal("hidden", Read(h, store).Text, "App mask leaves clipboard intact");
+                    Equal(44, data.History.Count, "Own clipboard writes were not recaptured");
+
+                    Publish(h, image);
+                    app.ClearHistory();
+                    Publish(h, Board.Formats(Clip.FromText("after clear", "test"), store, false));
+                    Until(() => data.History.Count > 0, "Capture resumes after clearing history");
+                    Equal("after clear", data.History.Single().Text, "No delayed resurrection after clear");
+                    Console.WriteLine("Native Windows clipboard passed, including 40 consecutive copies, contention, privacy and rules.");
                 }
             }
             finally
@@ -123,6 +164,13 @@ namespace SmartPaste
                 Pump();
                 Directory.Delete(temp, true);
             }
+        }
+
+        static void Until(Func<bool> done, string name)
+        {
+            var watch = Stopwatch.StartNew();
+            while (!done() && watch.ElapsedMilliseconds < 5000) { Pump(); Thread.Sleep(5); }
+            Equal(true, done(), name);
         }
 
         static void Pump()

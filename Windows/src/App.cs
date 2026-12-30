@@ -188,7 +188,11 @@ namespace SmartPaste
             finally
             {
                 capturing = false;
-                if (pending || current != Native.GetClipboardSequenceNumber()) retry.Start();
+                if (pending || current != Native.GetClipboardSequenceNumber())
+                {
+                    retry.Interval = TimeSpan.FromMilliseconds(20 * Math.Max(1, Math.Min(10, attempts)));
+                    retry.Start();
+                }
             }
         }
 
@@ -205,30 +209,44 @@ namespace SmartPaste
                     if (snapshot.Generation != generation) continue;
                     var clip = await Task.Run(() => snapshot.Prepare(Store, ignore, skipCards));
                     if (clip == null || snapshot.Generation != generation || Pref.Paused) continue;
-                    if (!Data.IsProtected(clip) && clip.Files == null && clip.Png == null && snapshot.Sequence == Native.GetClipboardSequenceNumber())
-                    {
-                        var rule = Pref.Rules.FirstOrDefault(r => r.Matches(clip));
-                        if (rule != null)
-                        {
-                            string result = rule.Apply(clip.Text);
-                            if (result.Length > 0 && result != clip.Text)
-                            {
-                                var changed = Clip.FromText(result, clip.Source);
-                                changed.Original = clip.Text;
-                                changed.Url = clip.Url;
-                                if (!Data.IsProtected(changed) && Board.TryWrite(receiver.Handle, Board.Formats(changed, Store, false), snapshot.Sequence, out own))
-                                {
-                                    original = clip.Text;
-                                    clip = changed;
-                                }
-                            }
-                        }
-                    }
-                    Data.Add(clip, snapshot.Collect);
-                    Changed();
+                    if (Pref.Rules.Count > 0 && clip.Files == null && clip.Png == null &&
+                        snapshot.Sequence == Native.GetClipboardSequenceNumber() && !Data.IsProtected(clip))
+                        clip = await ApplyRule(clip, snapshot);
+                    if (snapshot.Generation == generation) Data.Add(clip, snapshot.Collect);
                 }
                 catch (Exception) { Notify(L.T("Could not process this copy.", "无法处理本次复制。")); }
-                finally { queue.Dequeue(); pendingBytes -= size; }
+                finally
+                {
+                    queue.Dequeue();
+                    pendingBytes -= size;
+                    if (queue.Count % 32 == 0) Changed(); // Batch UI refreshes during bursts.
+                }
+            }
+        }
+
+        async Task<Clip> ApplyRule(Clip clip, Board.Snapshot snapshot)
+        {
+            var rules = Pref.Rules;
+            try
+            {
+                var changed = await Task.Run(() => {
+                    var rule = rules.FirstOrDefault(r => r.Matches(clip));
+                    if (rule == null) return null;
+                    string text = rule.Apply(clip.Text);
+                    return text.Length == 0 || text == clip.Text ? null : Clip.FromText(text, clip.Source);
+                });
+                if (changed == null || snapshot.Generation != generation || rules != Pref.Rules ||
+                    Data.IsProtected(clip) || Data.IsProtected(changed)) return clip;
+                changed.Original = clip.Text;
+                changed.Url = clip.Url;
+                if (!Board.TryWrite(receiver.Handle, Board.Formats(changed, Store, false), snapshot.Sequence, out own)) return clip;
+                original = clip.Text;
+                return changed;
+            }
+            catch (Exception)
+            {
+                Notify(L.T("Rule failed. Kept the original copy.", "规则执行失败，已保留原文。"));
+                return clip;
             }
         }
 
@@ -313,7 +331,7 @@ namespace SmartPaste
                 case 7:
                     if (Data.History.Count > 0) { Data.Enqueue(Data.History[0]); Changed(); }
                     break;
-                case 8: Pref.Paused = !Pref.Paused; UpdateTray(); Changed(); break;
+                case 8: generation++; Pref.Paused = !Pref.Paused; UpdateTray(); Changed(); break;
                 case 9: Open(2); break;
                 case 10: Pref.QuickBar = !Pref.QuickBar; UpdateQuickBar(); Changed(); break;
             }
@@ -354,9 +372,10 @@ namespace SmartPaste
                 if (plain && clip.Png != null && clip.Text.Length == 0)
                 {
                     string text = await Ocr.Read(Store.Get(clip.Png), Pref);
-                    if (Clip.FromText(text, "OCR").Excluded(Pref.IgnorePattern, Pref.SkipCards)) return;
+                    var recognized = Clip.FromText(text, "OCR");
+                    if (recognized.Excluded(Pref.IgnorePattern, Pref.SkipCards)) return;
                     clip.Text = text;
-                    if (Classifier.SensitiveKind(text) != null) Data.Mask(clip);
+                    if (Data.IsProtected(recognized)) Data.Mask(clip);
                     Changed();
                 }
                 if (!copyOnly && Native.External(Native.GetForegroundWindow()) && Native.GetForegroundWindow() != target)
@@ -366,9 +385,15 @@ namespace SmartPaste
                 }
                 var formats = Board.Formats(clip, Store, plain);
                 if (popup != null && !popup.Sticky) popup.Hide();
+                if (!copyOnly && !await Native.FocusTarget(target))
+                {
+                    Notify(L.T("Select a destination and try again.", "请选择目标窗口后重试。"));
+                    return;
+                }
                 bool wrote = false;
                 for (int attempt = 0; attempt < 10 && sequence == Native.GetClipboardSequenceNumber(); attempt++)
                 {
+                    if (!copyOnly && Native.GetForegroundWindow() != target) return;
                     if (Board.TryWrite(receiver.Handle, formats, sequence, out own)) { wrote = true; break; }
                     await Task.Delay(25);
                 }
@@ -376,7 +401,7 @@ namespace SmartPaste
                 original = plain ? null : clip.Original;
                 if (copyOnly) return;
                 uint published = own;
-                if (!await Native.FocusTarget(target) || published != Native.GetClipboardSequenceNumber() || !Native.Stroke(target, 86, 17))
+                if (published != Native.GetClipboardSequenceNumber() || !Native.Stroke(target, 86, 17))
                 {
                     Notify(L.T("Automatic paste stopped. Check the destination and clipboard.", "自动粘贴已停止，请检查目标窗口和剪贴板。"));
                     return;
@@ -401,11 +426,12 @@ namespace SmartPaste
             {
                 if (popup != null) popup.Hide();
                 await Task.Delay(180);
-                var image = Ocr.Select(Pref.PrivateWindows);
+                var image = await Ocr.Select(Pref.PrivateWindows);
                 if (image == null) return;
                 uint before = Native.GetClipboardSequenceNumber();
                 var clip = Clip.FromText(await Ocr.Read(image, Pref), "OCR");
                 if (!Pref.Paused && Pref.SaveText && !clip.Excluded(Pref.IgnorePattern, Pref.SkipCards)) { Data.Add(clip, Collect); Changed(); }
+                else if (Data.IsProtected(clip)) clip.Mask();
                 original = null;
                 bool copied = Board.TryWrite(receiver.Handle, Board.Formats(clip, Store, false), before, out own);
                 Notify(copied ? L.T("Text copied.", "文字已复制。") : L.T("Clipboard changed. Copy skipped.", "剪贴板有变化，已跳过复制。"));
