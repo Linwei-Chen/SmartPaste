@@ -11,8 +11,8 @@ CONFIG="${CONFIG:-release}"
 APP_NAME="SmartPaste"
 # Keep the original bundle ID so macOS permissions and existing history survive the rename.
 BUNDLE_ID="app.clipcat"
-VERSION="1.1.0"
-BUILD_NUMBER="2"
+VERSION="1.1.1"
+BUILD_NUMBER="3"
 
 echo "==> Building SmartPaste ($CONFIG)…"
 swift build -c "$CONFIG" --product SmartPaste

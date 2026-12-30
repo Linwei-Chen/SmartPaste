@@ -2,6 +2,12 @@
 
 All notable changes to **SmartPaste** are documented here. This project follows [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.1.1] — 2026-12-30
+
+### Fixed
+
+- **Unexpected popup opening**: the “double-tap modifier to open popup” gesture is now **off by default**, and mouse clicks, right-clicks and scrolling clear any pending modifier-tap state. Ordinary ⌘-click / ⌘-scroll operations and accidental double-taps of Command no longer open the clipboard popup. The gesture remains available in Settings → Shortcuts → Gestures for users who want it.
+
 ## [1.1.0] — 2026-12-24
 
 ### Added
@@ -52,5 +58,6 @@ The first public release of **SmartPaste** — a complete, native, local-first c
 - Heavy frameworks (Vision, ScreenCaptureKit, SwiftUI/Translation) run in short-lived helper processes only when needed.
 - **84 automated tests**, reproducible build script, GitHub Actions CI, code-drawn app icon, MIT license and comprehensive documentation.
 
+[1.1.1]: https://github.com/Linwei-Chen/SmartPaste/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Linwei-Chen/SmartPaste/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Linwei-Chen/SmartPaste/releases/tag/v1.0.0

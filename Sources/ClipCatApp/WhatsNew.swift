@@ -15,6 +15,10 @@ final class WhatsNewWindowController: InfoWindowController {
 """
 # What's New in SmartPaste \(ClipCatInfo.version)
 
+## No more surprise popups
+- The optional double-tap modifier gesture is now off by default, and mouse clicks or scrolling no longer leave a modifier gesture pending. Your clipboard popup will only open when you ask for it (⌥⌘V, the menu bar icon, or the Quick Bar).
+- Still want double-tap? Enable it in Settings → Shortcuts → Gestures.
+
 ## Smarter shortcuts
 - Every global action can be rebound in Settings → Shortcuts: click a shortcut button and press the new combination (Esc cancels, Delete clears). Changes take effect immediately and replace the old binding everywhere.
 - New bindable actions: Open Favorites, Open Notes, Toggle Quick Bar, and Pause / Resume clipboard capture.
@@ -34,6 +38,10 @@ final class WhatsNewWindowController: InfoWindowController {
 """,
 """
 # SmartPaste \(ClipCatInfo.version) 更新内容
+
+## 不再意外弹出
+- 可选的“双击修饰键打开弹窗”手势现在默认关闭；鼠标点击、右键和滚动也会清除修饰键手势状态。剪贴板弹窗只会在你主动呼出时出现（⌥⌘V、菜单栏图标或悬浮球）。
+- 想继续使用双击手势？可在 设置 → 快捷键 → 手势 中开启。
 
 ## 快捷键更自由
 - 所有全局动作都可以在 设置 → 快捷键 中重新绑定：点击快捷键按钮后按下新的组合键（Esc 取消，Delete 清空）。修改立即生效，并替换旧快捷键，不再残留。

@@ -127,7 +127,8 @@ public enum SettingKey: String, CaseIterable, Sendable {
         case .duplicateToHistoryWhileStacking: return false
         case .keepOpenOnModifierRelease: return false
         case .hotkeyHoldMode: return false
-        case .doubleTapModifier: return "cmd"
+        // Off by default: double-tapping Command is easy to trigger accidentally in normal macOS use.
+        case .doubleTapModifier: return "off"
 
         // Hotkeys — defaults follow the familiar Mac shortcuts.
         // format "keyCode:carbonModifiers" (cmd=256, shift=512, opt=2048, ctrl=4096)
