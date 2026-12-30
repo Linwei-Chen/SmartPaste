@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 协议">
 </p>
 
-[English](README.md) · [功能详解](docs/features.md) · [架构说明](docs/architecture.md) · [性能实测](docs/performance.md) · [更新日志](CHANGELOG.md)
+[English](README.md) · [Windows 版](Windows/README.md) · [功能详解](docs/features.md) · [架构说明](docs/architecture.md) · [性能实测](docs/performance.md) · [更新日志](CHANGELOG.md)
 
 ---
 
@@ -93,6 +93,8 @@ Stack 是一个粘贴队列：连续复制多条内容，再按顺序粘贴到�
 - **不堆砌 AI** —— SmartPaste 专注于确定、本地、透明的效率工具；OCR 与翻译使用 Apple 本地框架，不依赖远程服务。
 
 ## 安装
+
+**Windows 10/11** 用户请参阅 [Windows 版构建与使用指南](Windows/README.md)。默认快捷键为 **Ctrl+Alt+V**。
 
 ### 下载安装包
 
