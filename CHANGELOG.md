@@ -2,6 +2,12 @@
 
 All notable changes to **SmartPaste** are documented here. This project follows [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Search input selecting the first character**: removed a redundant search-field focus callback that caused the first typed character in the popup to be selected immediately.
+
 ## [1.1.1-windows] — 2026-12-31
 
 ### Added

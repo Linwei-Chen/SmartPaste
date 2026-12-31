@@ -1526,10 +1526,6 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         }
     }
 
-    func searchFieldDidStartSearching(_ sender: NSSearchField) {
-        focusSearch()
-    }
-
     func controlTextDidChange(_ obj: Notification) {
         if let field = obj.object as? NSSearchField {
             if let editor = field.currentEditor() as? NSTextView, editor.hasMarkedText() { return }
