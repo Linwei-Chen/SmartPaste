@@ -16,7 +16,7 @@ Thanks for your interest in making SmartPaste better! SmartPaste is a small, dep
 ```bash
 xcode-select --install        # if needed
 swift build                   # debug build
-swift run ClipCatTests        # run the test suite (84 tests)
+swift run ClipCatTests        # run the test suite (86 tests)
 ./scripts/build-app.sh        # release build → dist/SmartPaste.app
 open dist/SmartPaste.app
 ```

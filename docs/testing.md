@@ -9,16 +9,16 @@ swift build
 swift run ClipCatTests
 ```
 
-当前共有 **84 项测试**，成功输出类似：
+当前共有 **86 项测试**，成功输出类似：
 
 ```text
-Tests: 84 passed, 0 failed, 84 total
+Tests: 86 passed, 0 failed, 86 total
 ```
 
 测试覆盖：
 
 - **`CoreTests.swift`**：24 类内容分类、路径/命令/卡号/身份证边界、精确/模糊/正则/混合搜索与高亮、36 个内置变换、颜色解析、拆分规则、自定义变换引擎与条件、Stack 队列、Notes Markdown、敏感条目预览掩码、文本清洗与修复。
-- **`StorageEngineTests.swift`**：SQLite CRUD、去重、保留策略（条数/置顶/天数/磁盘）、图片 blob 内容寻址与引用保护、Stack 独立图片副本、事务批量插入与回滚、损坏数据库隔离重建、大文本/大图往返、写入错误抛出、密码掩码、文件夹/Snippet/Note/Stack/自定义变换、设置默认值、HotkeySpec、屏幕几何换算、语言检测、本地化、ProcessRunner 超时与清理。
+- **`StorageEngineTests.swift`**：SQLite CRUD、去重、保留策略（条数/置顶/天数/磁盘）、图片 blob 内容寻址与引用保护、Stack 独立图片副本、事务批量插入与回滚、损坏数据库隔离重建、大文本/大图往返、写入错误抛出、密码掩码、文件夹/Snippet/Note/Stack/自定义变换、Snippet 最新在前排序与旧库一次性迁移回滚、设置默认值、HotkeySpec、屏幕几何换算、语言检测、本地化、ProcessRunner 超时与清理。
 
 ## 构建应用
 

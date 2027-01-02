@@ -30,7 +30,7 @@ Everything is written in **pure Swift + AppKit with zero third-party dependencie
 - **Search that keeps up with you** — Exact, Fuzzy, Regex and Mixed search with live highlighting and quick type filters.
 - **Opens where you expect** — the popup starts on History by default, or choose “Last used page” in Settings to resume the exact tab you left off (folders, Notes and Stack included, even after a restart).
 - **A preview panel that does real work** — syntax highlighting, character/word/line/token counts, **36 built-in transforms**, custom regex transforms, auto-apply rules, undo/redo, find & replace, image OCR, drag-out, edit-as-note and on-device translation.
-- **Favorites, folders, snippets & Markdown notes** — organize the things you reuse every day, with custom folder shortcuts, checklists, live Markdown styling, autosave and export.
+- **Favorites, folders, snippets & Markdown notes** — newest favorites appear first, drag snippets to reorder them in the popup, and organize the things you reuse every day with custom folder shortcuts, checklists, live Markdown styling, autosave and export.
 - **Stack: sequential paste, perfected** — collect many items and paste them one by one into any app, with list/grid views, drag & drop, saved stacks, after-paste actions and tab-separated table splitting.
 - **On-device OCR & translation** — select a region with ⇧⌘2 to capture text, or use ⇧⌘1 to capture and translate; Copy & Translate, preview translation and side-by-side note translation (⌘L) are built in using Apple's on-device frameworks.
 - **Quick Bar, onboarding, guide & challenges** — an optional hover-expandable floating bar (off by default), a friendly first-run guide, an in-app manual and small challenges that help you discover shortcuts.
@@ -65,7 +65,7 @@ Open the preview panel to inspect an item and turn it into something useful:
 
 ### 4. Notes, favorites and snippets
 
-Favorites and custom folders keep reusable snippets one shortcut away. Notes are full Markdown documents with live styling, checklists, list continuation, find & replace, export, floating windows and side-by-side translation.
+Favorites and custom folders keep reusable snippets one shortcut away. Items are shown newest first, and you can drag rows in the popup to reorder them (clear the search field first); drag order is saved across restarts. Notes are full Markdown documents with live styling, checklists, list continuation, find & replace, export, floating windows and side-by-side translation.
 
 ### 5. Stack sequential paste
 
@@ -158,7 +158,7 @@ Run the test suite:
 
 ```bash
 swift build
-swift run ClipCatTests          # 84 automated tests
+swift run ClipCatTests          # 86 automated tests
 ```
 
 See [docs/architecture.md](docs/architecture.md), [docs/testing.md](docs/testing.md) and [docs/performance.md](docs/performance.md) for technical details.

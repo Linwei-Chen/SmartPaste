@@ -4,9 +4,15 @@ All notable changes to **SmartPaste** are documented here. This project follows 
 
 ## [Unreleased]
 
+### Added
+
+- **Favorites and snippet ordering**: Favorites and custom snippet folders now list the newest items first and support drag-and-drop reordering in the popup; manual order persists across restarts, and existing libraries are reordered once by creation time.
+
 ### Fixed
 
 - **Search input selecting the first character**: removed a redundant search-field focus callback that caused the first typed character in the popup to be selected immediately.
+- **Filtered snippet sorting**: Hide Move Up / Move Down in the snippet context menu while a search filter is active, avoiding swaps with hidden items.
+- **Snippet migration safety**: The one-time snippet ordering migration now updates its schema version in the same transaction as the data rewrite, and folder moves fail safely if the target folder cannot be read.
 
 ## [1.1.1-windows] — 2026-12-31
 

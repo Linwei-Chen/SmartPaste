@@ -295,8 +295,103 @@ func registerStorageEngineTests() {
 
             let s1 = try storage.addSnippet(folderID: fav, text: "one")
             let s2 = try storage.addSnippet(folderID: fav, text: "two")
-            try storage.reorderSnippets(ids: [s2.id, s1.id])
-            t.equal(try storage.snippets(folderID: fav).first?.id, s2.id)
+            t.equal(try storage.snippets(folderID: fav).map(\.id), [s2.id, s1.id], "Newest snippet first")
+
+            try storage.reorderSnippets(ids: [s1.id, s2.id])
+            t.equal(try storage.snippets(folderID: fav).map(\.id), [s1.id, s2.id], "Manual order persists")
+
+            let s3 = try storage.addSnippet(folderID: fav, text: "three")
+            t.equal(try storage.snippets(folderID: fav).map(\.id), [s3.id, s1.id, s2.id], "New snippet stays on top")
+        } catch {
+            t.expect(false, "unexpected error \(error)")
+        }
+    }
+
+    test("storage: legacy snippet order migrates newest-first and stays stable") { t in
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClipCat-legacy-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dbPath = dir.appendingPathComponent("store.sqlite").path
+            let setup = sqliteExec(dbPath, """
+            CREATE TABLE snippets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                folder_id INTEGER NOT NULL,
+                name TEXT,
+                text TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'plainText',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            INSERT INTO snippets (id, folder_id, name, text, kind, sort_order, created_at, updated_at) VALUES
+                (1, 10, 'oldest', 'oldest', 'plainText', 0, 100, 100),
+                (2, 10, 'tie-a', 'tie-a', 'plainText', 1, 500, 500),
+                (3, 10, 'tie-b', 'tie-b', 'plainText', 2, 500, 500),
+                (4, 10, 'newest', 'newest', 'plainText', 3, 900, 900),
+                (5, 20, 'x-old', 'x-old', 'plainText', 0, 300, 300),
+                (6, 20, 'x-new', 'x-new', 'plainText', 1, 400, 400);
+            """)
+            t.expect(setup.launched && setup.status == 0, "legacy setup failed: \(setup.stderrString)")
+
+            do {
+                let storage = try Storage(directory: dir)
+                t.equal(try storage.snippets(folderID: 10).map(\.text), ["newest", "tie-b", "tie-a", "oldest"])
+                t.equal(try storage.snippets(folderID: 10).map(\.sortOrder), [3, 2, 1, 0])
+                t.equal(try storage.snippets(folderID: 20).map(\.text), ["x-new", "x-old"])
+                t.equal(try storage.snippets(folderID: 20).map(\.sortOrder), [1, 0])
+                t.equal(sqliteExec(dbPath, "PRAGMA user_version;").stdoutString.trimmingCharacters(in: .whitespacesAndNewlines), "1")
+                try storage.reorderSnippets(ids: [1, 4, 3, 2])
+            }
+
+            do {
+                let reopened = try Storage(directory: dir)
+                t.equal(try reopened.snippets(folderID: 10).map(\.id), [1, 4, 3, 2], "Manual order survives reopen")
+                t.equal(try reopened.snippets(folderID: 20).map(\.id), [6, 5], "Other folder untouched")
+                let added = try reopened.addSnippet(folderID: 10, text: "added")
+                t.equal(try reopened.snippets(folderID: 10).map(\.id), [added.id, 1, 4, 3, 2], "New snippet stays on top")
+                t.equal(try reopened.snippets(folderID: 10).map(\.sortOrder), [4, 3, 2, 1, 0])
+                t.equal(try reopened.allSnippets().filter { $0.folderID == 20 }.map(\.id), [6, 5])
+            }
+        } catch {
+            t.expect(false, "unexpected error \(error)")
+        }
+    }
+
+    test("storage: snippet migration rolls back when update fails") { t in
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClipCat-legacy-fail-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dbPath = dir.appendingPathComponent("store.sqlite").path
+            let setup = sqliteExec(dbPath, """
+            CREATE TABLE snippets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                folder_id INTEGER NOT NULL,
+                name TEXT,
+                text TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'plainText',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            INSERT INTO snippets (id, folder_id, text, kind, sort_order, created_at, updated_at) VALUES
+                (1, 10, 'oldest', 'plainText', 0, 100, 100),
+                (2, 10, 'newest', 'plainText', 1, 200, 200);
+            CREATE TRIGGER block_snippet_update BEFORE UPDATE ON snippets BEGIN SELECT RAISE(ABORT, 'blocked'); END;
+            """)
+            t.expect(setup.launched && setup.status == 0, "legacy setup failed: \(setup.stderrString)")
+            var threw = false
+            do {
+                _ = try Storage(directory: dir)
+            } catch {
+                threw = true
+            }
+            t.expect(threw, "migration must fail when snippet updates are blocked")
+            t.equal(sqliteExec(dbPath, "PRAGMA user_version;").stdoutString.trimmingCharacters(in: .whitespacesAndNewlines), "0")
+            t.equal(sqliteExec(dbPath, "SELECT sort_order FROM snippets ORDER BY id;").stdoutString, "0\n1\n")
         } catch {
             t.expect(false, "unexpected error \(error)")
         }
@@ -890,4 +985,9 @@ func registerStorageEngineTests() {
         t.expect(Date().timeIntervalSince(start) < 3.5, "SIGKILL escalation should end promptly")
     }
 
+}
+
+private func sqliteExec(_ dbPath: String, _ sql: String) -> ProcessRunResult {
+    ProcessRunner.run(executable: URL(fileURLWithPath: "/usr/bin/sqlite3"),
+                      arguments: [dbPath, sql], stdin: nil, timeout: 5)
 }

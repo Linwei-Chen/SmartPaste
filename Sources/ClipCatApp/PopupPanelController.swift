@@ -72,6 +72,8 @@ final class PopupPanel: NSPanel {
 
 final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSMenuDelegate, NSWindowDelegate {
 
+    private static let snippetDragType = NSPasteboard.PasteboardType("app.clipcat.snippet-drag")
+
     struct Tab {
         enum Kind: Equatable {
             case history
@@ -235,6 +237,8 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         column.resizingMask = .autoresizingMask
         tableView.addTableColumn(column)
         tableView.setDraggingSourceOperationMask(.copy, forLocal: false)
+        tableView.setDraggingSourceOperationMask(.move, forLocal: true)
+        tableView.registerForDraggedTypes([Self.snippetDragType])
 
         scrollView = NSScrollView()
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -1294,6 +1298,7 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         case .snippet(let snippet):
             let pbItem = NSPasteboardItem()
             pbItem.setString(snippet.text, forType: .string)
+            pbItem.setString(String(snippet.id), forType: Self.snippetDragType)
             return pbItem
         case .note(let note):
             let pbItem = NSPasteboardItem()
@@ -1302,6 +1307,47 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
         case .stack:
             return nil
         }
+    }
+
+    private var canReorderSnippets: Bool {
+        guard case .folder = currentTab?.kind else { return false }
+        return query.isEmpty && filtered.count == entries.count
+    }
+
+    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        guard dropOperation == .above,
+              let source = info.draggingSource as? NSTableView, source === tableView,
+              canReorderSnippets,
+              let raw = info.draggingPasteboard.string(forType: Self.snippetDragType),
+              Int64(raw) != nil else { return [] }
+        return .move
+    }
+
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
+                   dropOperation: NSTableView.DropOperation) -> Bool {
+        guard dropOperation == .above,
+              let source = info.draggingSource as? NSTableView, source === tableView,
+              canReorderSnippets,
+              let raw = info.draggingPasteboard.string(forType: Self.snippetDragType),
+              let id = Int64(raw),
+              case .folder(let folderID) = currentTab?.kind,
+              var list = try? model.storage.snippets(folderID: folderID),
+              let from = list.firstIndex(where: { $0.id == id }) else { return false }
+        var to = row
+        if from < to { to -= 1 }
+        to = max(0, min(list.count - 1, to))
+        guard from != to else { return false }
+        let moved = list.remove(at: from)
+        list.insert(moved, at: to)
+        do {
+            try model.storage.reorderSnippets(ids: list.map(\.id))
+        } catch {
+            return false
+        }
+        model.notifyDataChanged()
+        selectRow(to)
+        return true
     }
 
     private func addSplitSubmenu(to menu: NSMenu) {
@@ -1564,8 +1610,10 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
                 menu.addItem(.separator())
             case .snippet(let s):
                 add(L("Rename…", "重命名…"), #selector(contextRenameSnippet))
-                add(L("Move Up", "上移"), #selector(contextSnippetUp))
-                add(L("Move Down", "下移"), #selector(contextSnippetDown))
+                if query.isEmpty {
+                    add(L("Move Up", "上移"), #selector(contextSnippetUp))
+                    add(L("Move Down", "下移"), #selector(contextSnippetDown))
+                }
                 addSnippetMoveSubmenu(to: menu, snippet: s)
                 menu.addItem(.separator())
             case .note:
@@ -1837,9 +1885,9 @@ final class PopupPanelController: NSObject, NSTableViewDataSource, NSTableViewDe
     @objc private func contextMoveSnippetToFolder(_ sender: NSMenuItem) {
         guard let entry = selectedEntry, case .snippet(var s) = entry,
               let id = (sender.representedObject as? NSNumber)?.int64Value else { return }
-        let targetCount = (try? model.storage.snippetCount(folderID: id)) ?? 0
+        guard let existing = try? model.storage.snippets(folderID: id) else { return }
         s.folderID = id
-        s.sortOrder = targetCount
+        s.sortOrder = (existing.map(\.sortOrder).max() ?? -1) + 1
         try? model.storage.updateSnippet(s)
         model.notifyDataChanged()
         refreshTabs()

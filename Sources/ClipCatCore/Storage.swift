@@ -374,6 +374,29 @@ public final class Storage {
         if !hasOriginalText {
             try db.exec("ALTER TABLE items ADD COLUMN original_text TEXT;")
         }
+        // One-time ordering update: snippets display newest first. This intentionally
+        // replaces pre-existing order with creation-time order; later drag order is preserved.
+        let versionStmt = try db.prepare("PRAGMA user_version")
+        let schemaVersion = versionStmt.step() ? Int(versionStmt.columnInt(0)) : 0
+        if schemaVersion < 1 {
+            try db.transaction {
+                let folderStmt = try db.prepare("SELECT DISTINCT folder_id FROM snippets")
+                var folderIDs: [Int64] = []
+                while folderStmt.step() { folderIDs.append(folderStmt.columnInt(0)) }
+                for folderID in folderIDs {
+                    let select = try db.prepare("SELECT id FROM snippets WHERE folder_id=? ORDER BY created_at DESC, id DESC")
+                    select.bind(1, folderID)
+                    var ids: [Int64] = []
+                    while select.step() { ids.append(select.columnInt(0)) }
+                    for (index, id) in ids.enumerated() {
+                        let update = try db.prepare("UPDATE snippets SET sort_order=? WHERE id=?")
+                        update.bindAll([ids.count - 1 - index, id])
+                        try update.execute()
+                    }
+                }
+                try db.exec("PRAGMA user_version = 1;")
+            }
+        }
     }
 
     // MARK: - Items
@@ -826,7 +849,7 @@ public final class Storage {
     // MARK: - Snippets
 
     public func snippets(folderID: Int64) throws -> [Snippet] {
-        let stmt = try db.prepare("SELECT id, folder_id, name, text, kind, sort_order, created_at, updated_at FROM snippets WHERE folder_id=? ORDER BY sort_order ASC, id ASC")
+        let stmt = try db.prepare("SELECT id, folder_id, name, text, kind, sort_order, created_at, updated_at FROM snippets WHERE folder_id=? ORDER BY sort_order DESC, id DESC")
         stmt.bind(1, folderID)
         var result: [Snippet] = []
         while stmt.step() {
@@ -845,7 +868,7 @@ public final class Storage {
     }
 
     public func allSnippets() throws -> [Snippet] {
-        let stmt = try db.prepare("SELECT id, folder_id, name, text, kind, sort_order, created_at, updated_at FROM snippets ORDER BY folder_id ASC, sort_order ASC, id ASC")
+        let stmt = try db.prepare("SELECT id, folder_id, name, text, kind, sort_order, created_at, updated_at FROM snippets ORDER BY folder_id ASC, sort_order DESC, id DESC")
         var result: [Snippet] = []
         while stmt.step() {
             result.append(Snippet(
@@ -892,7 +915,7 @@ public final class Storage {
         try db.transaction {
             for (index, id) in ids.enumerated() {
                 let stmt = try db.prepare("UPDATE snippets SET sort_order=? WHERE id=?")
-                stmt.bindAll([index, id])
+                stmt.bindAll([ids.count - 1 - index, id])
                 try stmt.execute()
             }
         }

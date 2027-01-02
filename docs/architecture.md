@@ -132,6 +132,6 @@ Tests/ClipCatTests/
 
 ## 10. 测试与构建
 
-- `swift build`（全部 target）、`swift run ClipCatTests`（84 项核心测试）、Release `-warnings-as-errors`（主程序与两个 helper）、`./scripts/build-app.sh`、`codesign --verify --deep --strict`。
+- `swift build`（全部 target）、`swift run ClipCatTests`（86 项核心测试）、Release `-warnings-as-errors`（主程序与两个 helper）、`./scripts/build-app.sh`、`codesign --verify --deep --strict`。
 - CI：macOS 15 runner，安装/使用系统 Swift；构建、Release warnings-as-errors、单测、打包 `.app`。
 - E2E：`scripts/test-reset.sh` 隔离 `/tmp/clipcat-e2e/data` 与 `app.clipcat.e2e` 偏好；`scripts/e2e/input.swift` 支持键鼠/修饰键/双击/Unicode 输入/PID 定向输入/窗口列表。

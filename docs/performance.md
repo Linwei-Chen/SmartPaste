@@ -80,3 +80,16 @@ leaks -quiet "$PID"
 ## 6. 结论
 
 SmartPaste 在保持约 2.7 MB 体积与零第三方依赖的前提下，空闲 CPU 接近 0%、真实内存约 14–16 MB，冷启动中位数 0.41 s，并具备完整的本地隐私保护与异常恢复能力。
+
+## 7. 1.1.1 工作树复测（2027-01-01）
+
+在 macOS 15.7.4 arm64、Release 构建、隔离数据目录/偏好 suite 下复测当前包含收藏排序与拖动改动的工作树（未覆盖 30–60 分钟长浸泡）：
+
+| 指标 | 本轮实测 |
+| --- | --- |
+| `.app` 体积 | `du -sk` = 2784 KB（2.7 MB） |
+| 启动到状态栏图标 | 0.32 s（单次样本） |
+| 空闲 CPU / 物理内存 / `ps` RSS | `ps` 0.0%，`top` 约 13 MB，`ps` RSS 约 33 MB（采样时窗口/测试状态不同，口径见上文） |
+| 网络与动态库 | `lsof -a -p PID -i` 无 socket；`otool -L` 仅系统库 |
+| Helper | OCR 识别生成图片成功；`ClipCatTranslateTool status en zh-Hans` 返回 `installed`，短句翻译成功 |
+| 破坏性 | 隔离实例 `kill -9` 后 `PRAGMA integrity_check=ok` 且重启可继续采集；损坏 `store.sqlite` 启动自动隔离为 `store.sqlite.corrupt-*` 并重建 |
